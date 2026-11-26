@@ -7,4 +7,4 @@ output:
     toc: true
     number_sections: true
 ---
-Este repo es para presentar tanto el trabajo como nosotros
+Este repo es para presentar tanto el trabajo como nosotrosinditex
