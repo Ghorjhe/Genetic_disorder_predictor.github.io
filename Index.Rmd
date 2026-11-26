@@ -1,0 +1,10 @@
+---
+title: "Index"
+output:
+  github_document:
+    html_preview: false
+  html_document:
+    toc: true
+    number_sections: true
+---
+Este repo es para presentar tanto el trabajo como nosotros
