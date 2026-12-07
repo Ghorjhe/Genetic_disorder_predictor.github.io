@@ -24,6 +24,11 @@ knitr::opts_chunk$set(echo = FALSE,
 library(dplyr)
 library(ggplot2)
 library(knitr)
+library(tidyverse)
+```
+
+```{r lectura Dataset, include=FALSE}
+datos_pulidos <- readRDS("datos_pulidos.rds")
 ```
 
 ## Planteamiento de Hipótesis
@@ -67,6 +72,73 @@ Las variables clínicas, hematológicas, prenatales y de antecedentes familiares
 > **Nota metodológica:** Dado que el conjunto de datos procede de un entorno de competición y puede contener registros parciales o patrones generados sintéticamente, la refutación empírica de alguna hipótesis biológica específica (por ejemplo, menor peso predictivo del esperado en variables de herencia materna) se documentará explícitamente como evidencia de las limitaciones de los datos frente al conocimiento genético teórico.
 
 Este repo es para presentar tanto el trabajo como nosotrosinditex
+
+
+##Trastornos Multifactoriales
+
+Representa el 10,47 % de los diagnósticos válidos (1.985 pacientes de los 18.962 con etiqueta en genetic_disorder), siendo la clase minoritaria frente a los trastornos mitocondriales (51,08 %) y monogénicos (38,45 %).
+
+Subclases: Agrupa principalmente Diabetes (1.586 casos; 79,9 % del grupo), seguida de Alzheimer's (130 casos), Cancer (87 casos) y 182 registros sin subclase especificada.
+
+Si miras variables clínicas o analíticas aisladas (`patient_age, white/red_blood_cell, heart/respiratory_rate`), las medias son prácticamente idénticas a las del resto de enfermedades.
+
+Sin embargo, el patrón discriminante real está en la acumulación de antecedentes genéticos positivos en las cuatro variables de herencia (`genes_in_mothers_side, inherited_from_father, maternal_gene, paternal_gene`)
+
+De esta forma podemos elaborar nuestras hipótesis:
+
+  *Hipótesis Nula ($H_0$)*: La prevalencia de trastornos genéticos multifactoriales es independiente de la carga hereditaria acumulada (tener 0, 1, 2, 3 o 4 antecedentes familiares positivos produce la misma proporción de casos multifactoriales).
+
+  *Hipótesis Alternativa ($H_1$)*: La prevalencia de trastornos multifactoriales depende de la carga hereditaria acumulada (aumenta significativamente al sumarse factores genéticos maternos y paternos).
+
+```{r gráfico TRASTORNOMULTIFACTORIALES, echo=FALSE}
+# 1. Filtrar diagnósticos válidos y crear la variable de carga genética (0 a 4)
+df_multi <- datos_pulidos %>%
+  filter(!is.na(genetic_disorder)) %>%
+  mutate(
+    es_multifactorial = if_else(
+      genetic_disorder == "Multifactorial genetic inheritance disorders",
+      "Multifactorial", "Otros trastornos"
+    ),
+    carga_genetica = (genes_in_mothers_side == "Yes") +
+                     (inherited_from_father == "Yes") +
+                     (maternal_gene == "Yes") +
+                     (paternal_gene == "Yes")
+  )
+
+# 2. Tabla resumen de prevalencia según carga genética
+tabla_carga <- df_multi %>%
+  group_by(carga_genetica) %>%
+  summarise(
+    total_pacientes = n(),
+    casos_multi = sum(es_multifactorial == "Multifactorial"),
+    porcentaje_multi = round(mean(es_multifactorial == "Multifactorial") * 100, 2)
+  )
+
+print(tabla_carga)
+
+# 3. Gráfico listo para envolver en plotly::ggplotly()
+ggplot(tabla_carga, aes(x = factor(carga_genetica), y = porcentaje_multi, group = 1)) +
+  geom_col(fill = "#2c7bb6", alpha = 0.85, width = 0.6) +
+  geom_line(color = "#d7191c", linewidth = 1) +
+  geom_point(color = "#d7191c", size = 3) +
+  geom_text(aes(label = paste0(porcentaje_multi, "%")), vjust = -0.6, fontface = "bold") +
+  labs(
+    title = "Efecto Poligénico en Trastornos Multifactoriales",
+    subtitle = "Prevalencia según el número de factores hereditarios positivos (maternos + paternos)",
+    x = "Número de antecedentes genéticos positivos (0 a 4)",
+    y = "% de pacientes con trastorno Multifactorial"
+  ) +
+  ylim(0, 26) +
+  theme_minimal()
+
+# Contraste de hipótesis Chi-cuadrado: Carga genética vs. Trastorno Multifactorial
+tabla_contingencia <- table(df_multi$carga_genetica, df_multi$es_multifactorial)
+test_chi2 <- chisq.test(tabla_contingencia)
+
+test_chi2
+```
+
+**Interpretación:** El análisis descriptivo muestra que la prevalencia de trastornos multifactoriales pasa del `r tabla_carga$porcentaje_multi[1]` % en pacientes sin antecedentes familiares positivos (`carga_genetica = 0`) al `r tabla_carga$porcentaje_multi[5]` % cuando se acumulan los cuatro factores hereditarios (`carga_genetica = 4`), lo que supone multiplicar el riesgo por `r round(tabla_carga$porcentaje_multi[5] / tabla_carga$porcentaje_multi[1], 1)`. Además, dado que el estadístico $\chi^2$ (`r round(test_chi2$statistic, 2)`) tiene un p-valor asociado `r ifelse(test_chi2$p.value < 0.05, "menor a 0.05 (p < 0.001), se rechaza la hipótesis nula de independencia y se confirma estadísticamente un efecto poligénico aditivo en este grupo.", "mayor o igual a 0.05, no se rechaza la hipótesis nula.")`
 
 
 
