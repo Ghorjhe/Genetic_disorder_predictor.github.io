@@ -11,9 +11,6 @@ bibliography: libraries.bib
 link_citations: TRUE
 ---
 
-Este repo es para presentar tanto el trabajo como nosotrosinditex
-
-
 ```{r setup, include=FALSE}
 knitr::opts_chunk$set(echo = FALSE,
                       message = FALSE,
@@ -65,9 +62,9 @@ Las variables clínicas, hematológicas, prenatales y de antecedentes familiares
 | **$H_{E4}$** | Matriz de confusión (`conf_mat`) ordenada por familia de `Genetic Disorder` | Predominio de clasificaciones erróneas intrafamiliares frente a errores cruzados entre familias genéticas |
 
 > **Nota metodológica:** Dado que el conjunto de datos procede de un entorno de competición y puede contener registros parciales o patrones generados sintéticamente, la refutación empírica de alguna hipótesis biológica específica (por ejemplo, menor peso predictivo del esperado en variables de herencia materna) se documentará explícitamente como evidencia de las limitaciones de los datos frente al conocimiento genético teórico.
-=======
+
 Este repo es para presentar tanto el trabajo como nosotrosinditex
->>>>>>> main
+
 
 
 ```{r biblio, include=FALSE}
