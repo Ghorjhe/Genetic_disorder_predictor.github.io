@@ -31,9 +31,61 @@ library(tidyverse)
 datos_pulidos <- readRDS("datos_pulidos.rds")
 ```
 
-## Planteamiento de Hipótesis
+## Diccionario de Variables del Estudio {.tabset .tabset-pills}
 
-Con el objetivo de estructurar el análisis exploratorio de datos (EDA), la ingeniería de variables y la evaluación de los modelos de clasificación supervisada en R (`tidymodels`), este proyecto adopta un enfoque jerárquico. En primer lugar, se evalúa la capacidad predictiva global del conjunto de datos clínicos; posteriormente, se contrastan hipótesis específicas orientadas a explicar el desempeño diferencial del algoritmo según la etiología de cada patología.
+A continuación se detallan las **28 variables** seleccionadas tras el cribado presintomático (`N = 20.745` pacientes útiles), organizadas por dimensión clínica:
+
+###  Variables Objetivo
+| Variable en R | Tipo | Valores / Categorías | Descripción clínica |
+| :--- | :--- | :--- | :--- |
+| `genetic_disorder` | Categórica (3) | *Mitochondrial*, *Single-gene*, *Multifactorial* | Grupo principal de herencia genética (diana primaria del modelo). |
+| `disorder_subclass` | Categórica (9) | *Leigh syndrome*, *Mitochondrial myopathy*, *Cystic fibrosis*, *Tay-Sachs*, *Diabetes*, *Hemochromatosis*, *LHON*, *Alzheimer's*, *Cancer* | Patología específica diagnosticada (diana secundaria del modelo). |
+
+###  Herencia Genética
+| Variable en R | Tipo | Valores / Categorías | Descripción clínica |
+| :--- | :--- | :--- | :--- |
+| `genes_in_mothers_side` | Binaria | `Yes`, `No` | Antecedentes de genes o trastornos hereditarios en la rama familiar materna. |
+| `inherited_from_father` | Categórica | `Yes`, `No`, `Unknown` | Constancia de herencia genética transmitida desde la rama familiar paterna. |
+| `maternal_gene` | Categórica | `Yes`, `No`, `Unknown` | Detección de variante o gen alterado de origen materno en el propio paciente. |
+| `paternal_gene` | Binaria | `Yes`, `No` | Detección de variante o gen alterado de origen paterno en el propio paciente. |
+
+###  Analítica Sanguínea
+| Variable en R | Tipo | Valores / Rango | Descripción clínica |
+| :--- | :--- | :--- | :--- |
+| `blood_cell_count_mc_l` | Numérica | Continua (mcL) | Recuento de glóbulos rojos (eritrocitos) por microlitro de sangre. |
+| `white_blood_cell_count_thousand_per_microliter` | Numérica | Continua (miles/$\mu$L) | Recuento de glóbulos blancos (leucocitos) en miles por microlitro. |
+| `blood_test_result` | Categórica | `normal`, `slightly abnormal`, `abnormal`, `inconclusive`, `Unknown` | Valoración clínica global del hemograma de laboratorio. |
+
+###  Constantes y Clínica
+| Variable en R | Tipo | Valores / Categorías | Descripción clínica |
+| :--- | :--- | :--- | :--- |
+| `patient_age` | Numérica | Entera (años) | Edad del paciente pediátrico en el momento del registro. |
+| `gender` | Categórica | `Male`, `Female`, `Ambiguous`, `Unknown` | Sexo biológico registrado en la historia clínica. |
+| `respiratory_rate_breaths_min` | Categórica | `Normal (30-60)`, `Tachypnea`, `Unknown` | Frecuencia respiratoria: normal o taquipnea (respiración acelerada). |
+| `heart_rate_rates_min` | Categórica | `Normal`, `Tachycardia`, `Unknown` | Frecuencia cardíaca: normal o taquicardia. |
+| `follow_up` | Categórica | `High`, `Low`, `Unknown` | Nivel de seguimiento clínico requerido por el paciente. |
+| `status` | Binaria | `Alive`, `Deceased` | Estado vital del paciente en el último registro disponible. |
+| `birth_asphyxia` | Categórica | `Yes`, `No`, `Unknown` | Presencia de hipoxia o asfixia perinatal en el momento del parto. |
+| `birth_defects` | Categórica | `Singular`, `Multiple`, `Unknown` | Presencia de malformaciones congénitas al nacer (única o múltiples). |
+| `autopsy_shows_birth_defect_if_applicable` | Categórica | `Yes`, `No`, `Not applicable`, `Unknown` | Hallazgo de defectos congénitos en autopsia (solo aplicable si `status = Deceased`). |
+
+###  Antecedentes Prenatales
+| Variable en R | Tipo | Valores / Rango | Descripción clínica |
+| :--- | :--- | :--- | :--- |
+| `mothers_age` | Numérica | Entera (años) | Edad de la madre en el momento de la gestación. |
+| `fathers_age` | Numérica | Entera (años) | Edad del padre en el momento de la gestación. |
+| `place_of_birth` | Categórica | `Institute`, `Home`, `Unknown` | Lugar del nacimiento: centro hospitalario o domicilio. |
+| `folic_acid_details_peri_conceptional` | Categórica | `Yes`, `No`, `Unknown` | Suplementación materna con ácido fólico alrededor de la concepción. |
+| `h_o_serious_maternal_illness` | Categórica | `Yes`, `No`, `Unknown` | Historial (*History Of*) de enfermedades maternas graves durante el embarazo. |
+| `h_o_radiation_exposure_x_ray` | Categórica | `Yes`, `No`, `Not applicable`, `Unknown` | Exposición materna a radiación ionizante (rayos X) durante la gestación. |
+| `h_o_substance_abuse` | Categórica | `Yes`, `No`, `Not applicable`, `Unknown` | Antecedentes maternos de consumo de sustancias tóxicas. |
+| `assisted_conception_ivf_art` | Categórica | `Yes`, `No`, `Unknown` | Concepción mediante técnicas de reproducción asistida (FIV / TRA). |
+| `history_of_anomalies_in_previous_pregnancies` | Categórica | `Yes`, `No`, `Unknown` | Antecedentes de anomalías congénitas en embarazos previos. |
+| `no_of_previous_abortion` | Numérica | Entera (0 a 4) | Número de abortos espontáneos o interrupciones previas de la madre. |
+
+
+
+## Planteamiento de Hipótesis
 
 ### Hipótesis Principal ($H_P$): Viabilidad Predictiva Global
 
@@ -74,7 +126,7 @@ Las variables clínicas, hematológicas, prenatales y de antecedentes familiares
 Este repo es para presentar tanto el trabajo como nosotrosinditex
 
 
-##Trastornos Multifactoriales
+## Trastornos Multifactoriales
 
 Representa el 10,47 % de los diagnósticos válidos (1.985 pacientes de los 18.962 con etiqueta en genetic_disorder), siendo la clase minoritaria frente a los trastornos mitocondriales (51,08 %) y monogénicos (38,45 %).
 
