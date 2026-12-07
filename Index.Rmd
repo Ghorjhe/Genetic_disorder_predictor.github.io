@@ -7,4 +7,43 @@ output:
     toc: true
     number_sections: true
 ---
+## Planteamiento de Hipótesis
+
+Con el objetivo de estructurar el análisis exploratorio de datos (EDA), la ingeniería de variables y la evaluación de los modelos de clasificación supervisada en R (`tidymodels`), este proyecto adopta un enfoque jerárquico. En primer lugar, se evalúa la capacidad predictiva global del conjunto de datos clínicos; posteriormente, se contrastan hipótesis específicas orientadas a explicar el desempeño diferencial del algoritmo según la etiología de cada patología.
+
+### Hipótesis Principal ($H_P$): Viabilidad Predictiva Global
+
+Las variables clínicas, hematológicas, prenatales y de antecedentes familiares registradas en el conjunto de datos contienen señal discriminativa suficiente para clasificar tanto la categoría general del trastorno (`Genetic Disorder`) como su subclase específica (`Disorder Subclass`) con un rendimiento estadísticamente superior al de un modelo de referencia nulo (*baseline*).
+
+* **Hipótesis nula ($H_0$):** El desempeño predictivo de los modelos supervisados (evaluado mediante *Macro F1-score* y *ROC-AUC* multiclase bajo validación cruzada estratificada) no difiere significativamente del obtenido por un clasificador nulo basado en la clase mayoritaria (`null_model`).
+* **Hipótesis alternativa ($H_1$):** Los modelos supervisados superan de forma significativa al clasificador nulo en ambas variables objetivo, demostrando capacidad discriminativa real a partir del perfil fenotípico y hereditario del paciente.
+
+---
+
+### Hipótesis Específicas: Desempeño y Mecanismos por Grupo Patológico
+
+* **$H_{E1}$ — Trastornos de herencia mitocondrial (*Leigh syndrome*, *Mitochondrial myopathy*):**  
+  Estas patologías presentarán una mayor sensibilidad (*recall*) y una separación más nítida cuando el modelo incorpore los indicadores de transmisión materna (`genes_in_mothers_side`, `maternal_gene`) junto con la carga sintomática acumulada (`total_symptoms`), en coherencia con el patrón de herencia matrilineal del ADN mitocondrial.
+
+* **$H_{E2}$ — Trastornos monogénicos (*Cystic fibrosis*, *Tay-Sachs*, *Hemochromatosis*):**  
+  La discriminación de las enfermedades de herencia mendeliana simple dependerá principalmente de la interacción entre antecedentes genéticos en ambas ramas parentales y biomarcadores clínicos o hematológicos específicos (como parámetros respiratorios en fibrosis quística o recuentos celulares sanguíneos en hemocromatosis).
+
+* **$H_{E3}$ — Trastornos multifactoriales y subclases minoritarias (*Diabetes*, *Alzheimer's*, *Cancer*):**  
+  Las subclases de etiología multifactorial obtendrán un *F1-score* individual inferior al de los grupos monogénicos y mitocondriales. Este descenso esperado responde a dos factores: una menor relación determinista entre los antecedentes familiares y el fenotipo (mayor peso de variables ambientales/prenatales y ruido) y un marcado desbalanceo de clases en diagnósticos con baja representación muestral.
+
+* **$H_{E4}$ — Coherencia biológica y estructura jerárquica del error:**  
+  Los errores de clasificación al predecir las 9 subclases (`Disorder Subclass`) tenderán a concentrarse dentro de la misma familia patológica (`Genetic Disorder`) en mayor proporción que entre familias distintas. La verificación de este patrón respalda el uso de un modelado jerárquico y confirma que el algoritmo captura estructura biológica subyacente más allá del ruido estadístico.
+
+---
+
+### Marco de Evaluación y Contraste
+
+| Hipótesis | Estrategia de validación en R | Criterio de evaluación |
+| :--- | :--- | :--- |
+| **$H_P$ (Principal)** | Validación cruzada estratificada (`vfold_cv`) comparando `null_model()` frente a *Random Forest* y *XGBoost* | *Macro F1-score* y *ROC-AUC* medios superiores al *baseline* sin solapamiento en intervalos de confianza |
+| **$H_{E1}$ y $H_{E2}$** | Análisis de importancia de variables (`vip` / valores SHAP) y pruebas de asociación con tamaño del efecto (V de Cramér, Kruskal-Wallis) | Presencia de predictores hereditarios y clínicos biológicamente coherentes entre las variables más influyentes por clase |
+| **$H_{E3}$** | Desglose de métricas de clasificación por subclase (`f_meas`, `sens`, `ppv`) | Diferencia sistemática en *F1-score* entre subclases multifactoriales/minoritarias y las categorías dominantes |
+| **$H_{E4}$** | Matriz de confusión (`conf_mat`) ordenada por familia de `Genetic Disorder` | Predominio de clasificaciones erróneas intrafamiliares frente a errores cruzados entre familias genéticas |
+
+> **Nota metodológica:** Dado que el conjunto de datos procede de un entorno de competición y puede contener registros parciales o patrones generados sintéticamente, la refutación empírica de alguna hipótesis biológica específica (por ejemplo, menor peso predictivo del esperado en variables de herencia materna) se documentará explícitamente como evidencia de las limitaciones de los datos frente al conocimiento genético teórico.
 Este repo es para presentar tanto el trabajo como nosotrosinditex
