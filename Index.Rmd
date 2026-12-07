@@ -5,7 +5,10 @@ author: "Alumnos CIPDB"
 date: "`r Sys.Date()`"
 output:
   html_document:
+    theme: flatly
     toc: TRUE
+    toc_float: true
+    code_folding: hide
     number_sections: TRUE
 bibliography: libraries.bib
 link_citations: TRUE
