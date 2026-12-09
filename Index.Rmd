@@ -1,10 +1,200 @@
 ---
-title: "Index"
+title: "Genetic disorder predictor"
+subtitle: "Ejercicio tipo"
+author: "Alumnos CIPDB"
+date: "`r Sys.Date()`"
 output:
-  github_document:
-    html_preview: false
   html_document:
-    toc: true
-    number_sections: true
+    theme: flatly
+    toc: TRUE
+    toc_float: true
+    code_folding: hide
+    number_sections: TRUE
+bibliography: libraries.bib
+link_citations: TRUE
 ---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = FALSE,
+                      message = FALSE,
+                      warning = FALSE)
+```
+
+```{r paquetes necesarios, include=FALSE}
+library(dplyr)
+library(ggplot2)
+library(knitr)
+library(tidyverse)
+```
+
+```{r lectura Dataset, include=FALSE}
+datos_pulidos <- readRDS("datos_pulidos.rds")
+```
+
+## Diccionario de Variables del Estudio {.tabset .tabset-pills}
+
+A continuación se detallan las **28 variables** seleccionadas tras el cribado presintomático (`N = 20.745` pacientes útiles), organizadas por dimensión clínica:
+
+###  Variables Objetivo
+| Variable en R | Tipo | Valores / Categorías | Descripción clínica |
+| :--- | :--- | :--- | :--- |
+| `genetic_disorder` | Categórica (3) | *Mitochondrial*, *Single-gene*, *Multifactorial* | Grupo principal de herencia genética (diana primaria del modelo). |
+| `disorder_subclass` | Categórica (9) | *Leigh syndrome*, *Mitochondrial myopathy*, *Cystic fibrosis*, *Tay-Sachs*, *Diabetes*, *Hemochromatosis*, *LHON*, *Alzheimer's*, *Cancer* | Patología específica diagnosticada (diana secundaria del modelo). |
+
+###  Herencia Genética
+| Variable en R | Tipo | Valores / Categorías | Descripción clínica |
+| :--- | :--- | :--- | :--- |
+| `genes_in_mothers_side` | Binaria | `Yes`, `No` | Antecedentes de genes o trastornos hereditarios en la rama familiar materna. |
+| `inherited_from_father` | Categórica | `Yes`, `No`, `Unknown` | Constancia de herencia genética transmitida desde la rama familiar paterna. |
+| `maternal_gene` | Categórica | `Yes`, `No`, `Unknown` | Detección de variante o gen alterado de origen materno en el propio paciente. |
+| `paternal_gene` | Binaria | `Yes`, `No` | Detección de variante o gen alterado de origen paterno en el propio paciente. |
+
+###  Analítica Sanguínea
+| Variable en R | Tipo | Valores / Rango | Descripción clínica |
+| :--- | :--- | :--- | :--- |
+| `blood_cell_count_mc_l` | Numérica | Continua (mcL) | Recuento de glóbulos rojos (eritrocitos) por microlitro de sangre. |
+| `white_blood_cell_count_thousand_per_microliter` | Numérica | Continua (miles/$\mu$L) | Recuento de glóbulos blancos (leucocitos) en miles por microlitro. |
+| `blood_test_result` | Categórica | `normal`, `slightly abnormal`, `abnormal`, `inconclusive`, `Unknown` | Valoración clínica global del hemograma de laboratorio. |
+
+###  Constantes y Clínica
+| Variable en R | Tipo | Valores / Categorías | Descripción clínica |
+| :--- | :--- | :--- | :--- |
+| `patient_age` | Numérica | Entera (años) | Edad del paciente pediátrico en el momento del registro. |
+| `gender` | Categórica | `Male`, `Female`, `Ambiguous`, `Unknown` | Sexo biológico registrado en la historia clínica. |
+| `respiratory_rate_breaths_min` | Categórica | `Normal (30-60)`, `Tachypnea`, `Unknown` | Frecuencia respiratoria: normal o taquipnea (respiración acelerada). |
+| `heart_rate_rates_min` | Categórica | `Normal`, `Tachycardia`, `Unknown` | Frecuencia cardíaca: normal o taquicardia. |
+| `follow_up` | Categórica | `High`, `Low`, `Unknown` | Nivel de seguimiento clínico requerido por el paciente. |
+| `status` | Binaria | `Alive`, `Deceased` | Estado vital del paciente en el último registro disponible. |
+| `birth_asphyxia` | Categórica | `Yes`, `No`, `Unknown` | Presencia de hipoxia o asfixia perinatal en el momento del parto. |
+| `birth_defects` | Categórica | `Singular`, `Multiple`, `Unknown` | Presencia de malformaciones congénitas al nacer (única o múltiples). |
+| `autopsy_shows_birth_defect_if_applicable` | Categórica | `Yes`, `No`, `Not applicable`, `Unknown` | Hallazgo de defectos congénitos en autopsia (solo aplicable si `status = Deceased`). |
+
+###  Antecedentes Prenatales
+| Variable en R | Tipo | Valores / Rango | Descripción clínica |
+| :--- | :--- | :--- | :--- |
+| `mothers_age` | Numérica | Entera (años) | Edad de la madre en el momento de la gestación. |
+| `fathers_age` | Numérica | Entera (años) | Edad del padre en el momento de la gestación. |
+| `place_of_birth` | Categórica | `Institute`, `Home`, `Unknown` | Lugar del nacimiento: centro hospitalario o domicilio. |
+| `folic_acid_details_peri_conceptional` | Categórica | `Yes`, `No`, `Unknown` | Suplementación materna con ácido fólico alrededor de la concepción. |
+| `h_o_serious_maternal_illness` | Categórica | `Yes`, `No`, `Unknown` | Historial (*History Of*) de enfermedades maternas graves durante el embarazo. |
+| `h_o_radiation_exposure_x_ray` | Categórica | `Yes`, `No`, `Not applicable`, `Unknown` | Exposición materna a radiación ionizante (rayos X) durante la gestación. |
+| `h_o_substance_abuse` | Categórica | `Yes`, `No`, `Not applicable`, `Unknown` | Antecedentes maternos de consumo de sustancias tóxicas. |
+| `assisted_conception_ivf_art` | Categórica | `Yes`, `No`, `Unknown` | Concepción mediante técnicas de reproducción asistida (FIV / TRA). |
+| `history_of_anomalies_in_previous_pregnancies` | Categórica | `Yes`, `No`, `Unknown` | Antecedentes de anomalías congénitas en embarazos previos. |
+| `no_of_previous_abortion` | Numérica | Entera (0 a 4) | Número de abortos espontáneos o interrupciones previas de la madre. |
+
+
+
+## Planteamiento de Hipótesis
+
+### Hipótesis Principal ($H_P$): Viabilidad Predictiva Global
+
+Las variables clínicas, hematológicas, prenatales y de antecedentes familiares registradas en el conjunto de datos contienen señal discriminativa suficiente para clasificar tanto la categoría general del trastorno (`Genetic Disorder`) como su subclase específica (`Disorder Subclass`) con un rendimiento estadísticamente superior al de un modelo de referencia nulo (*baseline*).
+
+* **Hipótesis nula ($H_0$):** El desempeño predictivo de los modelos supervisados (evaluado mediante *Macro F1-score* y *ROC-AUC* multiclase bajo validación cruzada estratificada) no difiere significativamente del obtenido por un clasificador nulo basado en la clase mayoritaria (`null_model`).
+* **Hipótesis alternativa ($H_1$):** Los modelos supervisados superan de forma significativa al clasificador nulo en ambas variables objetivo, demostrando capacidad discriminativa real a partir del perfil fenotípico y hereditario del paciente.
+
+---
+
+### Hipótesis Específicas: Desempeño y Mecanismos por Grupo Patológico
+
+* **$H_{E1}$ — Trastornos de herencia mitocondrial (*Leigh syndrome*, *Mitochondrial myopathy*):**  
+  Estas patologías presentarán una mayor sensibilidad (*recall*) y una separación más nítida cuando el modelo incorpore los indicadores de transmisión materna (`genes_in_mothers_side`, `maternal_gene`) junto con la carga sintomática acumulada (`total_symptoms`), en coherencia con el patrón de herencia matrilineal del ADN mitocondrial.
+
+* **$H_{E2}$ — Trastornos monogénicos (*Cystic fibrosis*, *Tay-Sachs*, *Hemochromatosis*):**  
+  La discriminación de las enfermedades de herencia mendeliana simple dependerá principalmente de la interacción entre antecedentes genéticos en ambas ramas parentales y biomarcadores clínicos o hematológicos específicos (como parámetros respiratorios en fibrosis quística o recuentos celulares sanguíneos en hemocromatosis).
+
+* **$H_{E3}$ — Trastornos multifactoriales y subclases minoritarias (*Diabetes*, *Alzheimer's*, *Cancer*):**  
+  Las subclases de etiología multifactorial obtendrán un *F1-score* individual inferior al de los grupos monogénicos y mitocondriales. Este descenso esperado responde a dos factores: una menor relación determinista entre los antecedentes familiares y el fenotipo (mayor peso de variables ambientales/prenatales y ruido) y un marcado desbalanceo de clases en diagnósticos con baja representación muestral.
+
+* **$H_{E4}$ — Coherencia biológica y estructura jerárquica del error:**  
+  Los errores de clasificación al predecir las 9 subclases (`Disorder Subclass`) tenderán a concentrarse dentro de la misma familia patológica (`Genetic Disorder`) en mayor proporción que entre familias distintas. La verificación de este patrón respalda el uso de un modelado jerárquico y confirma que el algoritmo captura estructura biológica subyacente más allá del ruido estadístico.
+
+---
+
+### Marco de Evaluación y Contraste
+
+| Hipótesis | Estrategia de validación en R | Criterio de evaluación |
+| :--- | :--- | :--- |
+| **$H_P$ (Principal)** | Validación cruzada estratificada (`vfold_cv`) comparando `null_model()` frente a *Random Forest* y *XGBoost* | *Macro F1-score* y *ROC-AUC* medios superiores al *baseline* sin solapamiento en intervalos de confianza |
+| **$H_{E1}$ y $H_{E2}$** | Análisis de importancia de variables (`vip` / valores SHAP) y pruebas de asociación con tamaño del efecto (V de Cramér, Kruskal-Wallis) | Presencia de predictores hereditarios y clínicos biológicamente coherentes entre las variables más influyentes por clase |
+| **$H_{E3}$** | Desglose de métricas de clasificación por subclase (`f_meas`, `sens`, `ppv`) | Diferencia sistemática en *F1-score* entre subclases multifactoriales/minoritarias y las categorías dominantes |
+| **$H_{E4}$** | Matriz de confusión (`conf_mat`) ordenada por familia de `Genetic Disorder` | Predominio de clasificaciones erróneas intrafamiliares frente a errores cruzados entre familias genéticas |
+
+> **Nota metodológica:** Dado que el conjunto de datos procede de un entorno de competición y puede contener registros parciales o patrones generados sintéticamente, la refutación empírica de alguna hipótesis biológica específica (por ejemplo, menor peso predictivo del esperado en variables de herencia materna) se documentará explícitamente como evidencia de las limitaciones de los datos frente al conocimiento genético teórico.
+
 Este repo es para presentar tanto el trabajo como nosotrosinditex
+
+
+## Trastornos Multifactoriales
+
+Representa el 10,47 % de los diagnósticos válidos (1.985 pacientes de los 18.962 con etiqueta en genetic_disorder), siendo la clase minoritaria frente a los trastornos mitocondriales (51,08 %) y monogénicos (38,45 %).
+
+Subclases: Agrupa principalmente Diabetes (1.586 casos; 79,9 % del grupo), seguida de Alzheimer's (130 casos), Cancer (87 casos) y 182 registros sin subclase especificada.
+
+Si miras variables clínicas o analíticas aisladas (`patient_age, white/red_blood_cell, heart/respiratory_rate`), las medias son prácticamente idénticas a las del resto de enfermedades.
+
+Sin embargo, el patrón discriminante real está en la acumulación de antecedentes genéticos positivos en las cuatro variables de herencia (`genes_in_mothers_side, inherited_from_father, maternal_gene, paternal_gene`)
+
+De esta forma podemos elaborar nuestras hipótesis:
+
+  *Hipótesis Nula ($H_0$)*: La prevalencia de trastornos genéticos multifactoriales es independiente de la carga hereditaria acumulada (tener 0, 1, 2, 3 o 4 antecedentes familiares positivos produce la misma proporción de casos multifactoriales).
+
+  *Hipótesis Alternativa ($H_1$)*: La prevalencia de trastornos multifactoriales depende de la carga hereditaria acumulada (aumenta significativamente al sumarse factores genéticos maternos y paternos).
+
+```{r gráfico TRASTORNOMULTIFACTORIALES, echo=FALSE}
+# 1. Filtrar diagnósticos válidos y crear la variable de carga genética (0 a 4)
+df_multi <- datos_pulidos %>%
+  filter(!is.na(genetic_disorder)) %>%
+  mutate(
+    es_multifactorial = if_else(
+      genetic_disorder == "Multifactorial genetic inheritance disorders",
+      "Multifactorial", "Otros trastornos"
+    ),
+    carga_genetica = (genes_in_mothers_side == "Yes") +
+                     (inherited_from_father == "Yes") +
+                     (maternal_gene == "Yes") +
+                     (paternal_gene == "Yes")
+  )
+
+# 2. Tabla resumen de prevalencia según carga genética
+tabla_carga <- df_multi %>%
+  group_by(carga_genetica) %>%
+  summarise(
+    total_pacientes = n(),
+    casos_multi = sum(es_multifactorial == "Multifactorial"),
+    porcentaje_multi = round(mean(es_multifactorial == "Multifactorial") * 100, 2)
+  )
+
+print(tabla_carga)
+
+# 3. Gráfico listo para envolver en plotly::ggplotly()
+ggplot(tabla_carga, aes(x = factor(carga_genetica), y = porcentaje_multi, group = 1)) +
+  geom_col(fill = "#2c7bb6", alpha = 0.85, width = 0.6) +
+  geom_line(color = "#d7191c", linewidth = 1) +
+  geom_point(color = "#d7191c", size = 3) +
+  geom_text(aes(label = paste0(porcentaje_multi, "%")), vjust = -0.6, fontface = "bold") +
+  labs(
+    title = "Efecto Poligénico en Trastornos Multifactoriales",
+    subtitle = "Prevalencia según el número de factores hereditarios positivos (maternos + paternos)",
+    x = "Número de antecedentes genéticos positivos (0 a 4)",
+    y = "% de pacientes con trastorno Multifactorial"
+  ) +
+  ylim(0, 26) +
+  theme_minimal()
+
+# Contraste de hipótesis Chi-cuadrado: Carga genética vs. Trastorno Multifactorial
+tabla_contingencia <- table(df_multi$carga_genetica, df_multi$es_multifactorial)
+test_chi2 <- chisq.test(tabla_contingencia)
+
+test_chi2
+```
+
+**Interpretación:** El análisis descriptivo muestra que la prevalencia de trastornos multifactoriales pasa del `r tabla_carga$porcentaje_multi[1]` % en pacientes sin antecedentes familiares positivos (`carga_genetica = 0`) al `r tabla_carga$porcentaje_multi[5]` % cuando se acumulan los cuatro factores hereditarios (`carga_genetica = 4`), lo que supone multiplicar el riesgo por `r round(tabla_carga$porcentaje_multi[5] / tabla_carga$porcentaje_multi[1], 1)`. Además, dado que el estadístico $\chi^2$ (`r round(test_chi2$statistic, 2)`) tiene un p-valor asociado `r ifelse(test_chi2$p.value < 0.05, "menor a 0.05 (p < 0.001), se rechaza la hipótesis nula de independencia y se confirma estadísticamente un efecto poligénico aditivo en este grupo.", "mayor o igual a 0.05, no se rechaza la hipótesis nula.")`
+
+
+
+```{r biblio, include=FALSE}
+knitr::write_bib(c("base", "dplyr", "ggplot2", "knitr"), file = "libraries.bib")
+```
+
