@@ -41,10 +41,36 @@ datos_pulidos <- datos_raw %>%
 # Verificación de dimensiones finales: 20.745 filas x 28 columnas
 dim(datos_pulidos)
 
+
+
+
+
+
 datos_pulidos
+datos_mono <- datos_pulidos %>%
+  # Recuperar el trastorno a partir de la subclase cuando falta
+  mutate(
+    genetic_disorder = case_when(
+      !is.na(genetic_disorder) ~ as.character(genetic_disorder),
+      disorder_subclass %in% c("Cystic fibrosis", "Tay-Sachs", "Hemochromatosis") ~
+        "Single-gene inheritance diseases",
+      TRUE ~ NA_character_
+    )
+  ) %>%
+  # Quedarse solo con monogénicos que tengan subclase
+  filter(genetic_disorder == "Single-gene inheritance diseases",
+         !is.na(disorder_subclass)) %>%
+  # La variable objetivo pasa a ser la subclase; genetic_disorder ya no aporta
+  select(-genetic_disorder) %>%
+  mutate(disorder_subclass = droplevels(factor(disorder_subclass)))
+dim(datos_mono)
 
+datos_mono %>% glimpse
+vars <- datos_mono %>%
+  select(-disorder_subclass) %>%
+  names()
 
-
+y <- datos_mono$disorder_subclass
 
 
 
