@@ -28,7 +28,7 @@ datos_pulidos <- datos_raw %>%
     # Pasar variables de texto a factor con nivel explícito "Desconocido" para los NA
     across(
       where(is.character) & !all_of(c("genetic_disorder", "disorder_subclass")),
-      ~ fct_na_value_to_level(as.factor(.x), level = "Desconocido")
+      ~ fct_na_value_to_level(as.factor(.x), level = "Unknown")
     ),
     
     # Variables objetivo como factor (conservando sus NA para filtrar según el modelo)
@@ -40,3 +40,8 @@ datos_pulidos <- datos_raw %>%
 
 # Verificación de dimensiones finales: 20.745 filas x 28 columnas
 dim(datos_pulidos)
+
+# Guardar el dataset pulido en formato nativo de R
+saveRDS(datos_pulidos, "datos_pulidos.rds")
+
+
