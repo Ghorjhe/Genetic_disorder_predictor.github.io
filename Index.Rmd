@@ -1,5 +1,5 @@
 ---
-title: "Genetic disorder predictor"
+title: "Predictor de desordenes genéticos"
 subtitle: "Ejercicio tipo"
 author: "Alumnos CIPDB"
 date: "`r Sys.Date()`"
@@ -31,9 +31,24 @@ library(tidyverse)
 datos_pulidos <- readRDS("datos_pulidos.rds")
 ```
 
+##Introducción
+
+## Introducción
+
+Un **trastorno genético** es una afección médica originada por mutaciones en el ADN o alteraciones en el número y la estructura de los cromosomas; muchas de estas patologías hereditarias están vinculadas directamente a variantes génicas comunes que muchas veces se pasan por alto. En un contexto de crecimiento demográfico en el que se observa un aumento exponencial de este tipo de enfermedades, la falta de concienciación sobre el diagnóstico precoz agrava el problema y impide proporcionar soluciones a tiempo. Dado que numerosos casos tienen un impacto severo o letal en la población pediátrica, resulta fundamental impulsar el **cribado genético temprano y prenatal** para facilitar decisiones clínicas orientadas a la prevención, la detección presintomática y el tratamiento oportuno.
+
+Ante este problema, vamos a trabajar con una base de datos de alrededor de **21.000 pacientes** y, a través de las convenientes pruebas estadísticas y modelos predictivos, intentaremos encontrar cuáles son los patrones y perfiles clínicos que manifiestan estos tipos de trastornos.
+
+Para garantizar el rigor clínico y la limpieza del proyecto, se obviaron variables irrelevantes para nuestro objetivo:
+
+* **Identificadores y datos administrativos sin valor biológico:** Códigos de paciente, nombres propios, apellidos del padre, nombres o direcciones de los centros hospitalarios y consentimiento de pruebas.
+
+* **Variables sin información especificada (`Symptom 1-5`) y (`test 1-5`) :** Variables con gran peso estadístico, pero, que al no describir de que tipo o naturaleza son, no tiene sentido utilizarlas. 
+
+
 ## Diccionario de Variables del Estudio {.tabset .tabset-pills}
 
-A continuación se detallan las **28 variables** seleccionadas tras el cribado presintomático (`N = 20.745` pacientes útiles), organizadas por dimensión clínica:
+Aquí se detallan las **28** de las **45 variables** totales tras el cribado presintomático (`N = 20.745` pacientes útiles), organizadas por dimensión clínica:
 
 ###  Variables Objetivo
 | Variable en R | Tipo | Valores / Categorías | Descripción clínica |
