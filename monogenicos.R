@@ -64,7 +64,12 @@ datos_mono <- datos_pulidos %>%
   select(-genetic_disorder) %>%
   mutate(disorder_subclass = droplevels(factor(disorder_subclass)))
 dim(datos_mono)
-
+datos_mono <- datos_mono %>%
+  mutate(
+    heart_rate_rates_min = datos_pulidos$heart_rate_rates_min[
+      match(rownames(datos_mono), rownames(datos_pulidos))
+    ]
+  )
 datos_mono %>% glimpse
 vars <- datos_mono %>%
   select(-disorder_subclass) %>%
@@ -102,6 +107,12 @@ vars_numericas <- vars(select( "blood_cell_count_mcl",
                                "patient_age",
                                "heart_rate_rates_min",
                                "respiratory_rate_breaths_min"))
+
+vars_numericas <- datos_mono %>%
+  select(where(is.numeric)) %>%
+  names()
+
+vars_numericas <- vars_numericas[!is.na(vars_numericas)]
 
 
 # analisis de varribales categoricas con chi2 y kramer
@@ -172,4 +183,263 @@ chi12
 tabla13 <- table(datos_mono$blood_test_result, y)
 chi13 <- chisq.test(tabla13)
 chi13
+ 
 
+# vamos con la numericas
+# 1. Recuento de células sanguíneas
+kw1 <- kruskal.test(datos_mono[[vars_numericas[1]]] ~ y)
+kw1
+
+
+# 1. Recuento de células sanguíneas
+kw1 <- kruskal.test(datos_mono[[vars_numericas[1]]] ~ y)
+kw1
+
+# 2. Recuento de glóbulos blancos
+kw2 <- kruskal.test(datos_mono[[vars_numericas[2]]] ~ y)
+kw2
+
+# 3. Edad de la madre
+kw3 <- kruskal.test(datos_mono[[vars_numericas[3]]] ~ y)
+kw3
+
+# 4. Edad del padre
+kw4 <- kruskal.test(datos_mono[[vars_numericas[4]]] ~ y)
+kw4
+
+# 5. Número de abortos anteriores
+kw5 <- kruskal.test(datos_mono[[vars_numericas[5]]] ~ y)
+kw5
+
+# 6. Edad del paciente
+kw6 <- kruskal.test(datos_mono[[vars_numericas[6]]] ~ y)
+kw6
+
+
+
+
+
+
+
+# Valores p de Chi-cuadrado
+p_chi <- c(
+  chi1$p.value, chi2$p.value, chi3$p.value,
+  chi4$p.value, chi5$p.value, chi6$p.value,
+  chi7$p.value, chi8$p.value, chi9$p.value,
+  chi10$p.value, chi11$p.value, chi12$p.value,
+  chi13$p.value
+)
+
+# Valores p de Kruskal-Wallis
+p_kw <- c(
+  kw1$p.value, kw2$p.value, kw3$p.value,
+  kw4$p.value, kw5$p.value, kw6$p.value
+)
+
+# Mostrar resultados
+p_chi
+p_kw
+
+
+tabla1
+chi1$expected
+chi1$parameter
+
+tabla4
+chi4$expected
+chi4$parameter
+
+
+# ya sabemos quienes quienes tienen asociacion . vamos a mirar cuanta
+
+
+
+tabla2 <- table(datos_mono$inherited_from_father, y)
+
+chi2 <- chisq.test(tabla2)
+
+V2 <- sqrt(
+  as.numeric(chi2$statistic) /
+    (sum(tabla2) * min(nrow(tabla2)-1, ncol(tabla2)-1))
+)
+
+V2
+
+tabla3 <- table(datos_mono$maternal_gene, y)
+
+chi3 <- chisq.test(tabla3)
+
+V3 <- sqrt(
+  as.numeric(chi3$statistic) /
+    (sum(tabla3) * min(nrow(tabla3)-1, ncol(tabla3)-1))
+)
+
+V3
+
+# modelizacion
+
+datos_modelo <- datos_mono %>%
+  select(
+    disorder_subclass,
+    inherited_from_father,
+    maternal_gene
+  ) %>%
+  na.omit() %>%
+  mutate(
+    disorder_subclass = factor(disorder_subclass),
+    inherited_from_father = factor(inherited_from_father),
+    maternal_gene = factor(maternal_gene)
+  )
+table(datos_modelo$disorder_subclass)
+
+
+
+
+#  set.seed(123)
+
+indices <- split(
+  seq_len(nrow(datos_modelo)),
+  datos_modelo$disorder_subclass
+)
+
+indices_train <- unlist(
+  lapply(indices, function(x) {
+    sample(x, size = floor(0.8 * length(x)))
+  })
+)
+
+train <- datos_modelo[indices_train, ]
+test <- datos_modelo[-indices_train, ]
+
+install.packages("nnet")
+library("nnet")
+#Modelo 1: enfermedad frente a herencia paterna
+model1 <- multinom(
+  disorder_subclass ~ inherited_from_father,
+  data = train,
+  trace = FALSE
+)
+
+summary(model1)
+
+aic1 <- AIC(model1)
+aic1
+
+
+# modelo 2
+model2 <- multinom(
+  disorder_subclass ~ maternal_gene,
+  data = train,
+  trace = FALSE
+)
+
+summary(model2)
+
+aic2 <- AIC(model2)
+ # modelo 3
+model3 <- multinom(
+  disorder_subclass ~ inherited_from_father + maternal_gene,
+  data = train,
+  trace = FALSE
+)
+
+summary(model3)
+
+aic3 <- AIC(model3)
+
+
+#predicion de modelo 1
+pred1 <- predict(model1, newdata = test)
+
+table(
+  observado = test$disorder_subclass,
+  predicho = pred1
+)
+
+acc1 <- mean(pred1 == test$disorder_subclass)
+acc1
+#predict modelo 2
+
+
+pred2 <- predict(model2, newdata = test)
+
+table(
+  observado = test$disorder_subclass,
+  predicho = pred2
+)
+
+acc2 <- mean(pred2 == test$disorder_subclass)
+
+acc2
+
+# modelo 3
+pred3 <- predict(model3, newdata = test)
+
+table(
+  observado = test$disorder_subclass,
+  predicho = pred3
+)
+
+acc3 <- mean(pred3 == test$disorder_subclass)
+acc3
+
+resultados_modelos <- data.frame(
+    modelo = c("Modelo 1", "Modelo 2", "Modelo 3"),
+   AIC = c(aic1, aic2, aic3),
+    precision = c(acc1, acc2, acc3)
+   )
+resultados_modelos %>%
+     mutate(
+         precision = scales::percent(precision, accuracy = 0.1)
+       )
+
+#Comprobar la matriz de confusión del modelo 3
+table(
+  observado = test$disorder_subclass,
+  predicho = pred3
+)
+
+install.packages("caret")
+library(caret)
+
+confusionMatrix(
+  pred3,
+  test$disorder_subclass
+)
+# porque no detecta la hemacritosis
+
+# Distribución en entrenamiento
+table(train$disorder_subclass)
+
+prop.table(table(train$disorder_subclass)) * 100
+
+# Distribución en prueba
+table(test$disorder_subclass)
+
+prop.table(table(test$disorder_subclass)) * 100
+
+
+
+#Paso 1. Comprobar la distribución de las variables
+
+table(
+  train$inherited_from_father,
+  train$disorder_subclass                        
+)
+
+
+table(
+  train$maternal_gene,
+  train$disorder_subclass
+)
+
+prop.table(
+  table(train$inherited_from_father,
+        train$disorder_subclass),
+  margin = 2
+) * 100
+
+
+
+
+# tarea 3
