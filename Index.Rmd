@@ -43,7 +43,7 @@ Para garantizar el rigor clínico y la limpieza del proyecto, se obviaron variab
 
 * **Identificadores y datos administrativos sin valor biológico:** Códigos de paciente, nombres propios, apellidos del padre, nombres o direcciones de los centros hospitalarios y consentimiento de pruebas.
 
-* **Variables sin información especificada (`Symptom 1-5`) y (`test 1-5`) :** Variables con gran peso estadístico, pero, que al no describir de que tipo o naturaleza son, no tiene sentido utilizarlas. 
+* **Variables sin información especificada (`Symptom 1-5`) y (`test 1-5`) :** Variables con gran peso estadístico, pero que al no describir de qué tipo o naturaleza son, no tiene sentido utilizarlas. 
 
 
 ## Diccionario de Variables del Estudio {.tabset .tabset-pills}
