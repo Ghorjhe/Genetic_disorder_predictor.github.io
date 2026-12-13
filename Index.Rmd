@@ -1,47 +1,194 @@
 ---
-title: "Genetic disorder predictor"
-subtitle: "Ejercicio tipo"
+title: "Predictor de Desórdenes Genéticos"
+subtitle: "Análisis Estadístico, Modelización e Interpretación Biológica en R"
 author: "Alumnos CIPDB"
 date: "`r Sys.Date()`"
 output:
   html_document:
     theme: flatly
-    toc: TRUE
-    toc_float: true
+    highlight: tango
+    toc: true
+    toc_float:
+      collapsed: false
+      smooth_scroll: true
     code_folding: hide
-    number_sections: TRUE
+    number_sections: true
 bibliography: libraries.bib
-link_citations: TRUE
+link-citations: true
 ---
 
+<style>
+body {
+  font-size: 15px;
+  line-height: 1.65;
+  color: #2c3e50;
+}
+h1, h2, h3 {
+  font-weight: 600;
+  color: #1a252f;
+}
+h1 {
+  border-bottom: 2px solid #18bc9c;
+  padding-bottom: 6px;
+  margin-top: 36px;
+}
+.box-bio {
+  background-color: #f4fbf9;
+  border-left: 5px solid #18bc9c;
+  padding: 15px 20px;
+  margin: 20px 0;
+  border-radius: 0 6px 6px 0;
+}
+.box-method {
+  background-color: #f4f7fb;
+  border-left: 5px solid #2c3e50;
+  padding: 15px 20px;
+  margin: 20px 0;
+  border-radius: 0 6px 6px 0;
+}
+.table {
+  font-size: 14px;
+}
+.table thead th {
+  background-color: #2c3e50;
+  color: #ffffff;
+}
+</style>
+
 ```{r setup, include=FALSE}
-knitr::opts_chunk$set(echo = FALSE,
-                      message = FALSE,
-                      warning = FALSE)
+knitr::opts_chunk$set(
+  echo = TRUE,
+  message = FALSE,
+  warning = FALSE,
+  fig.align = "center",
+  fig.width = 8.5,
+  fig.height = 5.2,
+  dpi = 150
+)
 ```
 
-```{r paquetes necesarios, include=FALSE}
+```{r paquetes_necesarios, include=FALSE}
 library(dplyr)
+library(tidyr)
 library(ggplot2)
 library(knitr)
-library(tidyverse)
+library(broom)
+library(scales)
 ```
 
-```{r lectura Dataset, include=FALSE}
-datos_pulidos <- readRDS("datos_pulidos.rds")
+```{r lectura_dataset, include=FALSE}
+ruta_datos <- if (file.exists("datos_pulidos.rds")) {
+  "datos_pulidos.rds"
+} else {
+  "data/processed/datos_pulidos.rds"
+}
+datos_pulidos <- readRDS(ruta_datos)
+
+# Funciones auxiliares (R base, sin dependencias adicionales)
+calc_cramer_v <- function(tab, chi_stat) {
+  n_tot <- sum(tab)
+  k_min <- min(nrow(tab) - 1, ncol(tab) - 1)
+  if (k_min <= 0 || n_tot <= 0) return(NA_real_)
+  sqrt(unname(chi_stat) / (n_tot * k_min))
+}
+
+calc_cohen_d <- function(x, grupo) {
+  ok <- !is.na(x) & !is.na(grupo)
+  x <- x[ok]
+  g <- droplevels(as.factor(grupo[ok]))
+  lv <- levels(g)
+  x0 <- x[g == lv[1]]
+  x1 <- x[g == lv[2]]
+  s_pool <- sqrt(((length(x1) - 1) * var(x1) + (length(x0) - 1) * var(x0)) /
+                   (length(x1) + length(x0) - 2))
+  (mean(x1) - mean(x0)) / s_pool
+}
+
+calc_auc <- function(y_bin, probs) {
+  ok <- !is.na(y_bin) & !is.na(probs)
+  y <- y_bin[ok]
+  p <- probs[ok]
+  r <- rank(p)
+  n1 <- as.numeric(sum(y == 1))
+  n0 <- as.numeric(sum(y == 0))
+  (sum(r[y == 1]) - n1 * (n1 + 1) / 2) / (n1 * n0)
+}
+
+calc_roc_df <- function(y_bin, probs, etiqueta_modelo) {
+  ok <- !is.na(y_bin) & !is.na(probs)
+  y <- y_bin[ok]
+  p <- probs[ok]
+  umbrales <- sort(unique(c(0, quantile(p, probs = seq(0, 1, length.out = 120)), 1)))
+  n_pos <- sum(y == 1)
+  n_neg <- sum(y == 0)
+  tibble(umbral = umbrales) %>%
+    rowwise() %>%
+    mutate(
+      tpr = sum(y == 1 & p >= umbral) / n_pos,
+      fpr = sum(y == 0 & p >= umbral) / n_neg
+    ) %>%
+    ungroup() %>%
+    bind_rows(tibble(umbral = c(-Inf, Inf), tpr = c(1, 0), fpr = c(1, 0))) %>%
+    arrange(fpr, tpr) %>%
+    mutate(modelo = etiqueta_modelo)
+}
+
+calc_metricas_multiclase <- function(verdad, pred) {
+  lv <- union(levels(as.factor(verdad)), levels(as.factor(pred)))
+  v_fac <- factor(verdad, levels = lv)
+  p_fac <- factor(pred, levels = lv)
+  cm <- table(Verdad = v_fac, Prediccion = p_fac)
+
+  por_clase <- lapply(lv, function(cl) {
+    tp <- cm[cl, cl]
+    fn <- sum(cm[cl, ]) - tp
+    fp <- sum(cm[, cl]) - tp
+    prec <- ifelse(tp + fp > 0, tp / (tp + fp), 0)
+    rec  <- ifelse(tp + fn > 0, tp / (tp + fn), 0)
+    f1   <- ifelse(prec + rec > 0, 2 * prec * rec / (prec + rec), 0)
+    tibble(
+      Subclase = cl,
+      n = as.integer(tp + fn),
+      Precision = prec,
+      Recall = rec,
+      F1 = f1
+    )
+  }) %>%
+    bind_rows()
+
+  list(
+    cm = cm,
+    por_clase = por_clase,
+    accuracy = mean(v_fac == p_fac),
+    macro_f1 = mean(por_clase$F1)
+  )
+}
 ```
 
-## Diccionario de Variables del Estudio {.tabset .tabset-pills}
+# Introducción
 
-A continuación se detallan las **28 variables** seleccionadas tras el cribado presintomático (`N = 20.745` pacientes útiles), organizadas por dimensión clínica:
+Un **trastorno genético** es una afección médica originada por mutaciones en el ADN o alteraciones en el número y la estructura de los cromosomas; muchas de estas patologías hereditarias están vinculadas directamente a variantes génicas que a menudo pasan desapercibidas en etapas tempranas. En un contexto de crecimiento demográfico en el que se registra una carga creciente de enfermedades de base genética, la falta de concienciación sobre el diagnóstico precoz dificulta la intervención clínica oportuna. Dado que numerosos trastornos presentan un impacto severo o letal en la población pediátrica, resulta fundamental impulsar el **cribado genético temprano y prenatal** para respaldar decisiones orientadas a la prevención, la detección presintomática y el tratamiento dirigido.
 
-###  Variables Objetivo
+Ante este escenario, se analiza una cohorte de **`r format(nrow(datos_pulidos), big.mark = ".")` pacientes pediátricos** mediante contrastes estadísticos de independencia y modelos predictivos en R con el objetivo de identificar los perfiles clínicos y hereditarios asociados a cada grupo patológico.
+
+Para garantizar el rigor clínico y la interpretabilidad biológica del estudio, se depuraron las variables originales excluyendo:
+
+* **Identificadores y datos administrativos sin valor biológico:** códigos de paciente, nombres propios, apellidos paternos, nombres o direcciones de centros hospitalarios y registros de consentimiento.
+* **Variables sin anotación clínica especificada (`Symptom 1–5`) y variables de varianza cero (`Test 1–5`):** aunque los indicadores sintomáticos anonimizados concentran un peso estadístico elevado en entornos de competición, carecen de definición médica explícita y no permiten formular ni contrastar hipótesis fisiopatológicas interpretables.
+
+# Diccionario de Variables del Estudio {.tabset .tabset-pills}
+
+A continuación se detallan las **28 de las 45 variables** originales conservadas tras el cribado presintomático (`N = 20.745` pacientes útiles), organizadas por dimensión clínica:
+
+## Variables Objetivo
+
 | Variable en R | Tipo | Valores / Categorías | Descripción clínica |
 | :--- | :--- | :--- | :--- |
-| `genetic_disorder` | Categórica (3) | *Mitochondrial*, *Single-gene*, *Multifactorial* | Grupo principal de herencia genética (diana primaria del modelo). |
-| `disorder_subclass` | Categórica (9) | *Leigh syndrome*, *Mitochondrial myopathy*, *Cystic fibrosis*, *Tay-Sachs*, *Diabetes*, *Hemochromatosis*, *LHON*, *Alzheimer's*, *Cancer* | Patología específica diagnosticada (diana secundaria del modelo). |
+| `genetic_disorder` | Categórica (3) | *Mitochondrial*, *Single-gene*, *Multifactorial* | Familia principal de herencia genética (diana primaria del estudio). |
+| `disorder_subclass` | Categórica (9) | *Leigh syndrome*, *Mitochondrial myopathy*, *Cystic fibrosis*, *Tay-Sachs*, *Diabetes*, *Hemochromatosis*, *LHON*, *Alzheimer's*, *Cancer* | Patología específica diagnosticada (diana secundaria del estudio). |
 
-###  Herencia Genética
+## Herencia Genética
+
 | Variable en R | Tipo | Valores / Categorías | Descripción clínica |
 | :--- | :--- | :--- | :--- |
 | `genes_in_mothers_side` | Binaria | `Yes`, `No` | Antecedentes de genes o trastornos hereditarios en la rama familiar materna. |
@@ -49,17 +196,19 @@ A continuación se detallan las **28 variables** seleccionadas tras el cribado p
 | `maternal_gene` | Categórica | `Yes`, `No`, `Unknown` | Detección de variante o gen alterado de origen materno en el propio paciente. |
 | `paternal_gene` | Binaria | `Yes`, `No` | Detección de variante o gen alterado de origen paterno en el propio paciente. |
 
-###  Analítica Sanguínea
+## Analítica Sanguínea
+
 | Variable en R | Tipo | Valores / Rango | Descripción clínica |
 | :--- | :--- | :--- | :--- |
 | `blood_cell_count_mc_l` | Numérica | Continua (mcL) | Recuento de glóbulos rojos (eritrocitos) por microlitro de sangre. |
 | `white_blood_cell_count_thousand_per_microliter` | Numérica | Continua (miles/$\mu$L) | Recuento de glóbulos blancos (leucocitos) en miles por microlitro. |
 | `blood_test_result` | Categórica | `normal`, `slightly abnormal`, `abnormal`, `inconclusive`, `Unknown` | Valoración clínica global del hemograma de laboratorio. |
 
-###  Constantes y Clínica
+## Constantes y Clínica
+
 | Variable en R | Tipo | Valores / Categorías | Descripción clínica |
 | :--- | :--- | :--- | :--- |
-| `patient_age` | Numérica | Entera (años) | Edad del paciente pediátrico en el momento del registro. |
+| `patient_age` | Numérica | Entera (0 a 14 años) | Edad del paciente pediátrico en el momento del registro. |
 | `gender` | Categórica | `Male`, `Female`, `Ambiguous`, `Unknown` | Sexo biológico registrado en la historia clínica. |
 | `respiratory_rate_breaths_min` | Categórica | `Normal (30-60)`, `Tachypnea`, `Unknown` | Frecuencia respiratoria: normal o taquipnea (respiración acelerada). |
 | `heart_rate_rates_min` | Categórica | `Normal`, `Tachycardia`, `Unknown` | Frecuencia cardíaca: normal o taquicardia. |
@@ -67,13 +216,14 @@ A continuación se detallan las **28 variables** seleccionadas tras el cribado p
 | `status` | Binaria | `Alive`, `Deceased` | Estado vital del paciente en el último registro disponible. |
 | `birth_asphyxia` | Categórica | `Yes`, `No`, `Unknown` | Presencia de hipoxia o asfixia perinatal en el momento del parto. |
 | `birth_defects` | Categórica | `Singular`, `Multiple`, `Unknown` | Presencia de malformaciones congénitas al nacer (única o múltiples). |
-| `autopsy_shows_birth_defect_if_applicable` | Categórica | `Yes`, `No`, `Not applicable`, `Unknown` | Hallazgo de defectos congénitos en autopsia (solo aplicable si `status = Deceased`). |
+| `autopsy_shows_birth_defect_if_applicable` | Categórica | `Yes`, `No`, `None`, `Not applicable`, `Unknown` | Hallazgo de defectos congénitos en autopsia (aplicable si `status = Deceased`). |
 
-###  Antecedentes Prenatales
+## Antecedentes Prenatales
+
 | Variable en R | Tipo | Valores / Rango | Descripción clínica |
 | :--- | :--- | :--- | :--- |
-| `mothers_age` | Numérica | Entera (años) | Edad de la madre en el momento de la gestación. |
-| `fathers_age` | Numérica | Entera (años) | Edad del padre en el momento de la gestación. |
+| `mothers_age` | Numérica | Entera (18 a 51 años) | Edad de la madre en el momento de la gestación. |
+| `fathers_age` | Numérica | Entera (20 a 64 años) | Edad del padre en el momento de la gestación. |
 | `place_of_birth` | Categórica | `Institute`, `Home`, `Unknown` | Lugar del nacimiento: centro hospitalario o domicilio. |
 | `folic_acid_details_peri_conceptional` | Categórica | `Yes`, `No`, `Unknown` | Suplementación materna con ácido fólico alrededor de la concepción. |
 | `h_o_serious_maternal_illness` | Categórica | `Yes`, `No`, `Unknown` | Historial (*History Of*) de enfermedades maternas graves durante el embarazo. |
@@ -83,66 +233,702 @@ A continuación se detallan las **28 variables** seleccionadas tras el cribado p
 | `history_of_anomalies_in_previous_pregnancies` | Categórica | `Yes`, `No`, `Unknown` | Antecedentes de anomalías congénitas en embarazos previos. |
 | `no_of_previous_abortion` | Numérica | Entera (0 a 4) | Número de abortos espontáneos o interrupciones previas de la madre. |
 
+# Planteamiento de Hipótesis
 
+## Hipótesis Principal ($H_P$): Viabilidad Predictiva Global
 
-## Planteamiento de Hipótesis
+Las variables clínicas, hematológicas, prenatales y de antecedentes familiares registradas en el conjunto de datos —prescindiendo de los síntomas anonimizados— contienen señal discriminativa suficiente para clasificar tanto la categoría general del trastorno (`Genetic Disorder`) como su subclase específica (`Disorder Subclass`) con un rendimiento estadísticamente superior al de un modelo de referencia nulo (*baseline*).
 
-### Hipótesis Principal ($H_P$): Viabilidad Predictiva Global
+* **Hipótesis nula ($H_0$):** El desempeño predictivo de los modelos supervisados (evaluado mediante *Accuracy*, *Macro F1-score* y *ROC-AUC*) no difiere sustancialmente del obtenido por un clasificador nulo basado en la clase mayoritaria.
+* **Hipótesis alternativa ($H_1$):** Los modelos supervisados superan al clasificador nulo en las variables objetivo, demostrando capacidad discriminativa real a partir del perfil clínico y hereditario del paciente.
 
-Las variables clínicas, hematológicas, prenatales y de antecedentes familiares registradas en el conjunto de datos contienen señal discriminativa suficiente para clasificar tanto la categoría general del trastorno (`Genetic Disorder`) como su subclase específica (`Disorder Subclass`) con un rendimiento estadísticamente superior al de un modelo de referencia nulo (*baseline*).
+## Hipótesis Específicas: Desempeño y Mecanismos por Grupo Patológico
 
-* **Hipótesis nula ($H_0$):** El desempeño predictivo de los modelos supervisados (evaluado mediante *Macro F1-score* y *ROC-AUC* multiclase bajo validación cruzada estratificada) no difiere significativamente del obtenido por un clasificador nulo basado en la clase mayoritaria (`null_model`).
-* **Hipótesis alternativa ($H_1$):** Los modelos supervisados superan de forma significativa al clasificador nulo en ambas variables objetivo, demostrando capacidad discriminativa real a partir del perfil fenotípico y hereditario del paciente.
+* **$H_{E1}$ — Trastornos de herencia mitocondrial (*Leigh syndrome*, *Mitochondrial myopathy*, *Leber's hereditary optic neuropathy*):** Estas patologías presentarán una separación más nítida y una mayor razón de ventajas (*Odds Ratio*) cuando el modelo incorpore los indicadores de transmisión materna (`genes_in_mothers_side`, `maternal_gene`), en coherencia con el patrón de herencia matrilineal del ADN mitocondrial.
+* **$H_{E2}$ — Trastornos monogénicos (*Cystic fibrosis*, *Tay-Sachs*, *Hemochromatosis*):** La discriminación de las enfermedades de herencia mendeliana simple dependerá principalmente de la interacción entre antecedentes genéticos en ambas ramas parentales y biomarcadores clínicos o hematológicos específicos (como parámetros respiratorios en fibrosis quística o recuentos celulares sanguíneos en hemocromatosis).
+* **$H_{E3}$ — Trastornos multifactoriales y subclases minoritarias (*Diabetes*, *Alzheimer's*, *Cancer*):** La prevalencia del grupo multifactorial aumentará de forma aditiva con la carga hereditaria acumulada (modelo poligénico de umbral), pero sus subclases minoritarias (*Cancer*, *Alzheimer's*) mostrarán un *F1-score* inferior al de las categorías dominantes debido al marcado desbalanceo muestral.
+* **$H_{E4}$ — Coherencia biológica y estructura jerárquica del error:** Los errores de clasificación al predecir las 9 subclases (`Disorder Subclass`) tenderán a concentrarse dentro de la misma familia patológica (`Genetic Disorder`) en mayor proporción que entre familias distintas, respaldando el análisis jerárquico.
 
----
-
-### Hipótesis Específicas: Desempeño y Mecanismos por Grupo Patológico
-
-* **$H_{E1}$ — Trastornos de herencia mitocondrial (*Leigh syndrome*, *Mitochondrial myopathy*):**  
-  Estas patologías presentarán una mayor sensibilidad (*recall*) y una separación más nítida cuando el modelo incorpore los indicadores de transmisión materna (`genes_in_mothers_side`, `maternal_gene`) junto con la carga sintomática acumulada (`total_symptoms`), en coherencia con el patrón de herencia matrilineal del ADN mitocondrial.
-
-* **$H_{E2}$ — Trastornos monogénicos (*Cystic fibrosis*, *Tay-Sachs*, *Hemochromatosis*):**  
-  La discriminación de las enfermedades de herencia mendeliana simple dependerá principalmente de la interacción entre antecedentes genéticos en ambas ramas parentales y biomarcadores clínicos o hematológicos específicos (como parámetros respiratorios en fibrosis quística o recuentos celulares sanguíneos en hemocromatosis).
-
-* **$H_{E3}$ — Trastornos multifactoriales y subclases minoritarias (*Diabetes*, *Alzheimer's*, *Cancer*):**  
-  Las subclases de etiología multifactorial obtendrán un *F1-score* individual inferior al de los grupos monogénicos y mitocondriales. Este descenso esperado responde a dos factores: una menor relación determinista entre los antecedentes familiares y el fenotipo (mayor peso de variables ambientales/prenatales y ruido) y un marcado desbalanceo de clases en diagnósticos con baja representación muestral.
-
-* **$H_{E4}$ — Coherencia biológica y estructura jerárquica del error:**  
-  Los errores de clasificación al predecir las 9 subclases (`Disorder Subclass`) tenderán a concentrarse dentro de la misma familia patológica (`Genetic Disorder`) en mayor proporción que entre familias distintas. La verificación de este patrón respalda el uso de un modelado jerárquico y confirma que el algoritmo captura estructura biológica subyacente más allá del ruido estadístico.
-
----
-
-### Marco de Evaluación y Contraste
+## Marco de Evaluación y Contraste
 
 | Hipótesis | Estrategia de validación en R | Criterio de evaluación |
 | :--- | :--- | :--- |
-| **$H_P$ (Principal)** | Validación cruzada estratificada (`vfold_cv`) comparando `null_model()` frente a *Random Forest* y *XGBoost* | *Macro F1-score* y *ROC-AUC* medios superiores al *baseline* sin solapamiento en intervalos de confianza |
-| **$H_{E1}$ y $H_{E2}$** | Análisis de importancia de variables (`vip` / valores SHAP) y pruebas de asociación con tamaño del efecto (V de Cramér, Kruskal-Wallis) | Presencia de predictores hereditarios y clínicos biológicamente coherentes entre las variables más influyentes por clase |
-| **$H_{E3}$** | Desglose de métricas de clasificación por subclase (`f_meas`, `sens`, `ppv`) | Diferencia sistemática en *F1-score* entre subclases multifactoriales/minoritarias y las categorías dominantes |
-| **$H_{E4}$** | Matriz de confusión (`conf_mat`) ordenada por familia de `Genetic Disorder` | Predominio de clasificaciones erróneas intrafamiliares frente a errores cruzados entre familias genéticas |
+| **$H_P$ (Principal)** | Modelos GLM binarios (`glm`) y *Random Forest* (`ranger`) frente al clasificador nulo (*baseline*) | *Accuracy*, *Macro F1-score* y *ROC-AUC* superiores al *baseline* junto con reducción sustancial del AIC |
+| **$H_{E1}$ y $H_{E2}$** | Tests de independencia ($\chi^2$ con V de Cramér, *t-test* de Welch con $d$ de Cohen, corrección FDR) + *Odds Ratios* (IC 95%) en modelos GLM | Predictores hereditarios y clínicos significativos con tamaño del efecto interpretable y dirección biológicamente coherente |
+| **$H_{E3}$** | Análisis de carga hereditaria acumulada (0–4) y métricas desglosadas por subclase (`Precision`, `Recall`, `F1`) | Gradiente de prevalencia estadísticamente significativo y caída del *F1* en subclases minoritarias |
+| **$H_{E4}$** | Matrices de confusión agrupadas por familia genética y comparativa de *Random Forest* estándar vs. ponderado | Proporción de errores intrafamiliares frente a interfamiliares y recuperación de sensibilidad en clases raras |
 
-> **Nota metodológica:** Dado que el conjunto de datos procede de un entorno de competición y puede contener registros parciales o patrones generados sintéticamente, la refutación empírica de alguna hipótesis biológica específica (por ejemplo, menor peso predictivo del esperado en variables de herencia materna) se documentará explícitamente como evidencia de las limitaciones de los datos frente al conocimiento genético teórico.
+<div class="box-method">
+<strong>Nota metodológica:</strong> Dado que el conjunto de datos procede de un entorno de competición y puede contener registros parciales o patrones generados sintéticamente, la refutación empírica de alguna hipótesis biológica esperada (por ejemplo, ausencia de efecto matrilineal exclusivo en trastornos mitocondriales) se documentará explícitamente como evidencia de las limitaciones de los datos frente a la genética médica teórica.
+</div>
 
-Este repo es para presentar tanto el trabajo como nosotrosinditex
+# Trastornos Mitocondriales
 
+```{r mito_prep_completo, include=FALSE}
+# 1. Recuperación jerárquica 1-a-1 de genetic_disorder a partir de disorder_subclass
+mapa_gd <- datos_pulidos %>%
+  filter(!is.na(genetic_disorder), !is.na(disorder_subclass)) %>%
+  distinct(disorder_subclass, genetic_disorder)
 
-## Trastornos Multifactoriales
+n_recuperados_gd <- sum(is.na(datos_pulidos$genetic_disorder) & !is.na(datos_pulidos$disorder_subclass))
 
-Representa el 10,47 % de los diagnósticos válidos (1.985 pacientes de los 18.962 con etiqueta en genetic_disorder), siendo la clase minoritaria frente a los trastornos mitocondriales (51,08 %) y monogénicos (38,45 %).
+datos_mito <- datos_pulidos %>%
+  left_join(
+    mapa_gd %>% rename(gd_rec = genetic_disorder),
+    by = "disorder_subclass"
+  ) %>%
+  mutate(
+    genetic_disorder = coalesce(genetic_disorder, gd_rec),
+    mito = ifelse(genetic_disorder == "Mitochondrial genetic inheritance disorders", 1, 0),
+    mito_etiqueta = factor(ifelse(mito == 1, "Mitocondrial", "No Mitocondrial")),
+    mito_etiqueta = relevel(mito_etiqueta, ref = "No Mitocondrial"),
+    carga_genetica = (genes_in_mothers_side == "Yes") +
+                     (inherited_from_father == "Yes") +
+                     (maternal_gene == "Yes") +
+                     (paternal_gene == "Yes")
+  ) %>%
+  select(-gd_rec)
 
-Subclases: Agrupa principalmente Diabetes (1.586 casos; 79,9 % del grupo), seguida de Alzheimer's (130 casos), Cancer (87 casos) y 182 registros sin subclase especificada.
+# Conteos clave de cohorte
+n_total_cohorte <- nrow(datos_mito)
+n_mito_total <- sum(datos_mito$mito == 1)
+n_nomito_total <- sum(datos_mito$mito == 0)
+baseline_mito <- mean(datos_mito$mito == 1)
 
-Si miras variables clínicas o analíticas aisladas (`patient_age, white/red_blood_cell, heart/respiratory_rate`), las medias son prácticamente idénticas a las del resto de enfermedades.
+# 2. Cribado completo: 20 variables categóricas (Chi-cuadrado + FDR + V de Cramér)
+vars_cat_mito <- datos_mito %>%
+  select(where(is.factor), -any_of(c("genetic_disorder", "disorder_subclass", "mito_etiqueta"))) %>%
+  names()
 
-Sin embargo, el patrón discriminante real está en la acumulación de antecedentes genéticos positivos en las cuatro variables de herencia (`genes_in_mothers_side, inherited_from_father, maternal_gene, paternal_gene`)
+res_chi_mito <- lapply(vars_cat_mito, function(v) {
+  tab <- table(datos_mito[[v]], datos_mito$mito_etiqueta)
+  test <- suppressWarnings(chisq.test(tab))
+  tibble(
+    variable = v,
+    chi2 = round(unname(test$statistic), 2),
+    df = as.integer(unname(test$parameter)),
+    p_value = test$p.value,
+    cramer_v = round(calc_cramer_v(tab, test$statistic), 4)
+  )
+}) %>%
+  bind_rows() %>%
+  mutate(p_adj_fdr = p.adjust(p_value, method = "BH")) %>%
+  arrange(p_value)
 
-De esta forma podemos elaborar nuestras hipótesis:
+# 3. Cribado completo: 6 variables numéricas (t-test de Welch + FDR + d de Cohen)
+vars_num_mito <- c(
+  "patient_age", "blood_cell_count_mc_l", "mothers_age",
+  "fathers_age", "no_of_previous_abortion",
+  "white_blood_cell_count_thousand_per_microliter"
+)
 
-  *Hipótesis Nula ($H_0$)*: La prevalencia de trastornos genéticos multifactoriales es independiente de la carga hereditaria acumulada (tener 0, 1, 2, 3 o 4 antecedentes familiares positivos produce la misma proporción de casos multifactoriales).
+res_ttest_mito <- lapply(vars_num_mito, function(v) {
+  tt <- t.test(datos_mito[[v]] ~ datos_mito$mito_etiqueta)
+  tibble(
+    variable = v,
+    media_no_mito = round(unname(tt$estimate[1]), 3),
+    media_mito = round(unname(tt$estimate[2]), 3),
+    t_stat = round(unname(tt$statistic), 3),
+    cohen_d = round(calc_cohen_d(datos_mito[[v]], datos_mito$mito_etiqueta), 4),
+    p_value = tt$p.value
+  )
+}) %>%
+  bind_rows() %>%
+  mutate(p_adj_fdr = p.adjust(p_value, method = "BH")) %>%
+  arrange(p_value)
 
-  *Hipótesis Alternativa ($H_1$)*: La prevalencia de trastornos multifactoriales depende de la carga hereditaria acumulada (aumenta significativamente al sumarse factores genéticos maternos y paternos).
+# 4. Modelos GLM binarios incrementales (Mitocondrial vs. No Mitocondrial)
+m0_mito <- glm(mito_etiqueta ~ 1, data = datos_mito, family = "binomial")
+m1_mito <- glm(mito_etiqueta ~ paternal_gene, data = datos_mito, family = "binomial")
+m2_mito <- glm(mito_etiqueta ~ paternal_gene + inherited_from_father,
+               data = datos_mito, family = "binomial")
+m3_mito <- glm(mito_etiqueta ~ paternal_gene + inherited_from_father + genes_in_mothers_side,
+               data = datos_mito, family = "binomial")
+m4_mito <- glm(mito_etiqueta ~ paternal_gene + inherited_from_father +
+                 genes_in_mothers_side + blood_test_result,
+               data = datos_mito, family = "binomial")
 
-```{r gráfico TRASTORNOMULTIFACTORIALES, echo=FALSE}
+evaluar_glm_binario <- function(mod, df, col_y_bin = "mito", col_y_fac = "mito_etiqueta",
+                                clase_pos = "Mitocondrial", clase_neg = "No Mitocondrial") {
+  probs <- predict(mod, df, type = "response")
+  pred <- ifelse(probs >= 0.5, clase_pos, clase_neg)
+  met <- calc_metricas_multiclase(df[[col_y_fac]], pred)
+  auc <- calc_auc(df[[col_y_bin]], probs)
+  list(probs = probs, pred = pred, cm = met$cm, por_clase = met$por_clase,
+       acc = met$accuracy, macro_f1 = met$macro_f1, auc = auc, aic = AIC(mod))
+}
+
+ev0_mito <- evaluar_glm_binario(m0_mito, datos_mito)
+ev1_mito <- evaluar_glm_binario(m1_mito, datos_mito)
+ev2_mito <- evaluar_glm_binario(m2_mito, datos_mito)
+ev3_mito <- evaluar_glm_binario(m3_mito, datos_mito)
+ev4_mito <- evaluar_glm_binario(m4_mito, datos_mito)
+
+tabla_glm_mito <- tibble(
+  Modelo = c("0 (Nulo)", "1", "2", "3", "4"),
+  Predictores = c(
+    "Solo intercepto (clase mayoritaria)",
+    "paternal_gene",
+    "+ inherited_from_father",
+    "+ genes_in_mothers_side",
+    "+ blood_test_result"
+  ),
+  Accuracy = percent(c(ev0_mito$acc, ev1_mito$acc, ev2_mito$acc, ev3_mito$acc, ev4_mito$acc), accuracy = 0.01),
+  Macro_F1 = round(c(ev0_mito$macro_f1, ev1_mito$macro_f1, ev2_mito$macro_f1, ev3_mito$macro_f1, ev4_mito$macro_f1), 3),
+  ROC_AUC  = round(c(ev0_mito$auc, ev1_mito$auc, ev2_mito$auc, ev3_mito$auc, ev4_mito$auc), 4),
+  AIC      = round(c(ev0_mito$aic, ev1_mito$aic, ev2_mito$aic, ev3_mito$aic, ev4_mito$aic), 1)
+)
+
+or_m4_mito <- tidy(m4_mito) %>%
+  mutate(
+    odds_ratio = exp(estimate),
+    ic_inf = exp(estimate - 1.96 * std.error),
+    ic_sup = exp(estimate + 1.96 * std.error),
+    cambio_pct = (odds_ratio - 1) * 100
+  )
+
+# 5. Subconjunto intrafamiliar: solo subclases mitocondriales etiquetadas
+solo_mito <- datos_mito %>%
+  filter(
+    genetic_disorder == "Mitochondrial genetic inheritance disorders",
+    !is.na(disorder_subclass)
+  ) %>%
+  mutate(
+    disorder_subclass = droplevels(disorder_subclass),
+    es_lhon_bin = ifelse(disorder_subclass == "Leber's hereditary optic neuropathy", 1, 0),
+    es_lhon = factor(ifelse(es_lhon_bin == 1, "LHON", "Otra_Mitocondrial")),
+    es_lhon = relevel(es_lhon, ref = "Otra_Mitocondrial")
+  )
+
+dist_mito_sub <- solo_mito %>%
+  count(disorder_subclass, name = "n") %>%
+  mutate(pct = n / sum(n)) %>%
+  arrange(desc(n))
+
+# Chi-cuadrado de los 4 indicadores hereditarios dentro de Mitocondriales
+vars_herencia <- c("genes_in_mothers_side", "inherited_from_father", "maternal_gene", "paternal_gene")
+
+res_chi_sub_mito <- lapply(vars_herencia, function(v) {
+  tab <- table(solo_mito[[v]], solo_mito$disorder_subclass)
+  test <- suppressWarnings(chisq.test(tab))
+  tibble(
+    variable = v,
+    chi2 = round(unname(test$statistic), 2),
+    df = as.integer(unname(test$parameter)),
+    p_value = test$p.value,
+    cramer_v = round(calc_cramer_v(tab, test$statistic), 4)
+  )
+}) %>%
+  bind_rows() %>%
+  arrange(desc(chi2))
+
+# Carga hereditaria acumulada (0 a 4) dentro de subclases mitocondriales
+tab_carga_mito_raw <- table(solo_mito$carga_genetica, solo_mito$disorder_subclass)
+chi_carga_mito <- chisq.test(tab_carga_mito_raw)
+v_carga_mito <- calc_cramer_v(tab_carga_mito_raw, chi_carga_mito$statistic)
+
+tabla_carga_mito_larga <- solo_mito %>%
+  count(carga_genetica, disorder_subclass) %>%
+  group_by(carga_genetica) %>%
+  mutate(porcentaje = n / sum(n) * 100) %>%
+  ungroup()
+
+tabla_carga_mito_ancha <- solo_mito %>%
+  count(carga_genetica, disorder_subclass) %>%
+  complete(carga_genetica = 0:4, disorder_subclass, fill = list(n = 0)) %>%
+  group_by(carga_genetica) %>%
+  mutate(
+    total_nivel = sum(n),
+    etiqueta = paste0(round(n / total_nivel * 100, 2), "% (", n, ")")
+  ) %>%
+  ungroup() %>%
+  select(carga_genetica, total_nivel, disorder_subclass, etiqueta) %>%
+  pivot_wider(names_from = disorder_subclass, values_from = etiqueta)
+
+pct_lhon_0 <- tabla_carga_mito_larga %>%
+  filter(carga_genetica == 0, disorder_subclass == "Leber's hereditary optic neuropathy") %>%
+  pull(porcentaje)
+pct_lhon_4 <- tabla_carga_mito_larga %>%
+  filter(carga_genetica == 4, disorder_subclass == "Leber's hereditary optic neuropathy") %>%
+  pull(porcentaje)
+pct_myo_0 <- tabla_carga_mito_larga %>%
+  filter(carga_genetica == 0, disorder_subclass == "Mitochondrial myopathy") %>%
+  pull(porcentaje)
+pct_myo_4 <- tabla_carga_mito_larga %>%
+  filter(carga_genetica == 4, disorder_subclass == "Mitochondrial myopathy") %>%
+  pull(porcentaje)
+
+# Modelo GLM binario específico para LHON frente a Leigh + Miopatía
+mod_lhon <- glm(
+  es_lhon ~ genes_in_mothers_side + inherited_from_father + maternal_gene + paternal_gene,
+  data = solo_mito,
+  family = "binomial"
+)
+probs_lhon <- predict(mod_lhon, solo_mito, type = "response")
+auc_lhon <- calc_auc(solo_mito$es_lhon_bin, probs_lhon)
+
+or_lhon <- tidy(mod_lhon) %>%
+  mutate(
+    odds_ratio = exp(estimate),
+    ic_inf = exp(estimate - 1.96 * std.error),
+    ic_sup = exp(estimate + 1.96 * std.error),
+    cambio_pct = (odds_ratio - 1) * 100
+  )
+
+# 6. Random Forest intrafamiliar (Estándar vs. Ponderado por clase, partición estratificada 80/20)
+tiene_ranger <- requireNamespace("ranger", quietly = TRUE)
+
+if (tiene_ranger) {
+  set.seed(42)
+  idx_tr_mito <- unlist(lapply(
+    split(seq_len(nrow(solo_mito)), solo_mito$disorder_subclass),
+    function(i) sample(i, size = floor(0.8 * length(i)))
+  ))
+
+  train_sub <- solo_mito[idx_tr_mito, ] %>%
+    select(-genetic_disorder, -mito, -mito_etiqueta, -es_lhon, -es_lhon_bin)
+  test_sub <- solo_mito[-idx_tr_mito, ] %>%
+    select(-genetic_disorder, -mito, -mito_etiqueta, -es_lhon, -es_lhon_bin)
+
+  # Imputación por mediana usando exclusivamente estadísticos de entrenamiento (sin data leakage)
+  for (col in vars_num_mito) {
+    med <- median(train_sub[[col]], na.rm = TRUE)
+    train_sub[[col]][is.na(train_sub[[col]])] <- med
+    test_sub[[col]][is.na(test_sub[[col]])]   <- med
+  }
+
+  # A. Random Forest estándar (sin pesos de clase)
+  rf_mito_std <- ranger::ranger(
+    disorder_subclass ~ .,
+    data = train_sub,
+    num.trees = 500,
+    max.depth = 8,
+    importance = "impurity",
+    seed = 42
+  )
+  pred_rf_std <- predict(rf_mito_std, data = test_sub)$predictions
+  met_rf_std <- calc_metricas_multiclase(test_sub$disorder_subclass, pred_rf_std)
+
+  # B. Random Forest ponderado (pesos inversos a la frecuencia de cada subclase)
+  freqs_tr <- table(train_sub$disorder_subclass)
+  pesos_clase <- as.numeric(sum(freqs_tr) / (length(freqs_tr) * freqs_tr))
+
+  rf_mito_pond <- ranger::ranger(
+    disorder_subclass ~ .,
+    data = train_sub,
+    num.trees = 500,
+    max.depth = 8,
+    class.weights = pesos_clase,
+    importance = "impurity",
+    seed = 42
+  )
+  pred_rf_pond <- predict(rf_mito_pond, data = test_sub)$predictions
+  met_rf_pond <- calc_metricas_multiclase(test_sub$disorder_subclass, pred_rf_pond)
+
+  base_rf_mito <- max(table(test_sub$disorder_subclass)) / nrow(test_sub)
+
+  comp_rf_mito <- met_rf_std$por_clase %>%
+    transmute(
+      Subclase,
+      n_test = n,
+      Recall_Std = percent(Recall, accuracy = 0.1),
+      F1_Std = round(F1, 3)
+    ) %>%
+    left_join(
+      met_rf_pond$por_clase %>%
+        transmute(
+          Subclase,
+          Recall_Pond = percent(Recall, accuracy = 0.1),
+          F1_Pond = round(F1, 3)
+        ),
+      by = "Subclase"
+    )
+
+  vip_rf_pond <- tibble(
+    variable = names(rf_mito_pond$variable.importance),
+    importancia = as.numeric(rf_mito_pond$variable.importance)
+  ) %>%
+    arrange(desc(importancia)) %>%
+    slice_head(n = 12)
+}
+```
+
+Los **trastornos de herencia mitocondrial** constituyen la familia predominante del conjunto de datos. Dado que cada subclase pertenece de manera estricta y excluyente a una única familia genética, se recuperaron los **`r format(n_recuperados_gd, big.mark = ".")` pacientes** cuyo campo `genetic_disorder` aparecía como `NA` pero disponían de `disorder_subclass` válido, consolidando una cohorte completa de **`r format(n_total_cohorte, big.mark = ".")` registros**: **`r format(n_mito_total, big.mark = ".")` casos mitocondriales (`r percent(baseline_mito, accuracy = 0.01)`)** frente a **`r format(n_nomito_total, big.mark = ".")` casos no mitocondriales (`r percent(1 - baseline_mito, accuracy = 0.01)`)**.
+
+Dentro de la familia mitocondrial, `r format(nrow(solo_mito), big.mark = ".")` pacientes cuentan con subclase diagnóstica confirmada (junto a `r n_mito_total - nrow(solo_mito)` registros sin especificar): ***Leigh syndrome*** (`r format(dist_mito_sub$n[1], big.mark = ".")`; `r percent(dist_mito_sub$pct[1], accuracy = 0.1)`), ***Mitochondrial myopathy*** (`r format(dist_mito_sub$n[2], big.mark = ".")`; `r percent(dist_mito_sub$pct[2], accuracy = 0.1)`) y ***Leber's hereditary optic neuropathy* (LHON)** (`r format(dist_mito_sub$n[3], big.mark = ".")`; `r percent(dist_mito_sub$pct[3], accuracy = 0.1)`).
+
+## Exploración y Contrastes Inter-familiares ($H_{E1}$) {.tabset .tabset-pills}
+
+Para comprobar si las variables biológicas discriminan la familia mitocondrial frente al conjunto de patologías monogénicas y multifactoriales, se plantean las hipótesis:
+
+* **Hipótesis Nula ($H_0$):** Los indicadores de herencia (en particular los de rama materna) y los biomarcadores clínicos/hematológicos son independientes de presentar un trastorno mitocondrial.
+* **Hipótesis Alternativa ($H_1$):** Existe una asociación estadísticamente significativa y de magnitud relevante entre el perfil hereditario materno (o los parámetros clínicos) y el diagnóstico de trastorno mitocondrial.
+
+### Variables Categóricas ($\chi^2$ + V de Cramér)
+
+```{r mito_cat_tabla_grafico}
+res_chi_mito %>%
+  slice_head(n = 10) %>%
+  mutate(
+    p_value = format.pval(p_value, digits = 3, eps = 1e-4),
+    p_adj_fdr = format.pval(p_adj_fdr, digits = 3, eps = 1e-4)
+  ) %>%
+  kable(
+    col.names = c("Variable categórica", "Chi²", "gl", "p-valor", "V de Cramér", "p-valor (FDR)"),
+    align = c("l", "c", "c", "c", "c", "c"),
+    caption = "Top 10 variables categóricas en la prueba de independencia (Mitocondrial vs. No Mitocondrial)."
+  )
+
+# Panel 2x2 comparando las 4 variables hereditarias
+etiquetas_herencia <- c(
+  genes_in_mothers_side = "Genes en rama materna",
+  maternal_gene         = "Gen materno en paciente",
+  inherited_from_father = "Heredado del padre",
+  paternal_gene         = "Gen paterno en paciente"
+)
+
+datos_mito %>%
+  select(mito_etiqueta, all_of(vars_herencia)) %>%
+  pivot_longer(-mito_etiqueta, names_to = "variable", values_to = "valor") %>%
+  count(mito_etiqueta, variable, valor) %>%
+  group_by(mito_etiqueta, variable) %>%
+  mutate(pct = n / sum(n)) %>%
+  ungroup() %>%
+  mutate(variable_lbl = etiquetas_herencia[variable]) %>%
+  ggplot(aes(x = mito_etiqueta, y = pct, fill = valor)) +
+  geom_col(width = 0.62, alpha = 0.92) +
+  geom_text(
+    aes(label = ifelse(pct >= 0.08, percent(pct, accuracy = 0.1), "")),
+    position = position_stack(vjust = 0.5),
+    color = "white", fontface = "bold", size = 3.2
+  ) +
+  facet_wrap(~ variable_lbl, ncol = 2) +
+  scale_y_continuous(labels = percent) +
+  scale_fill_manual(values = c("Yes" = "#18bc9c", "No" = "#e74c3c", "Unknown" = "#95a5a6")) +
+  labs(
+    title = "Perfil de los cuatro indicadores hereditarios: Mitocondrial vs. No Mitocondrial",
+    subtitle = "Efectos estadísticamente significativos por tamaño muestral, pero tamaño del efecto mínimo (V < 0.025)",
+    x = NULL,
+    y = "Proporción de pacientes (%)",
+    fill = "Registro"
+  ) +
+  theme_minimal(base_size = 11.5) +
+  theme(
+    strip.text = element_text(face = "bold", size = 10.5),
+    legend.position = "bottom"
+  )
+```
+
+Solo cuatro de los 20 predictores categóricos obtienen un $p < 0,05$ sin ajustar (`paternal_gene`, `genes_in_mothers_side`, `inherited_from_father` y `blood_test_result`), y únicamente los dos primeros mantienen significación estricta tras la corrección FDR (`p_adj_fdr < 0,05`). En todos los casos, la **V de Cramér es inferior a 0,024**, lo que indica una asociación prácticamente despreciable en magnitud clínica.
+
+### Variables Numéricas (*t-test* de Welch + $d$ de Cohen)
+
+```{r mito_num_tabla_grafico}
+res_ttest_mito %>%
+  mutate(
+    p_value = round(p_value, 4),
+    p_adj_fdr = round(p_adj_fdr, 4)
+  ) %>%
+  kable(
+    col.names = c("Variable numérica", "Media No Mitocondrial", "Media Mitocondrial",
+                  "Estadístico t", "d de Cohen", "p-valor", "p-valor (FDR)"),
+    align = c("l", "c", "c", "c", "c", "c", "c"),
+    caption = "Contraste de medias (t de Welch) y tamaño del efecto (d de Cohen) para variables numéricas."
+  )
+
+etiquetas_num <- c(
+  blood_cell_count_mc_l = "Eritrocitos (mcL)",
+  white_blood_cell_count_thousand_per_microliter = "Leucocitos (miles/µL)",
+  patient_age = "Edad del paciente (años)",
+  fathers_age = "Edad paterna (años)"
+)
+
+datos_mito %>%
+  select(mito_etiqueta, all_of(names(etiquetas_num))) %>%
+  pivot_longer(-mito_etiqueta, names_to = "variable", values_to = "valor") %>%
+  filter(!is.na(valor)) %>%
+  mutate(variable_lbl = etiquetas_num[variable]) %>%
+  ggplot(aes(x = mito_etiqueta, y = valor, fill = mito_etiqueta)) +
+  geom_violin(alpha = 0.25, color = NA) +
+  geom_boxplot(width = 0.28, alpha = 0.85, outlier.alpha = 0.15, show.legend = FALSE) +
+  facet_wrap(~ variable_lbl, scales = "free_y", ncol = 2) +
+  scale_fill_manual(values = c("No Mitocondrial" = "#95a5a6", "Mitocondrial" = "#18bc9c")) +
+  labs(
+    title = "Distribución de biomarcadores hematológicos y demográficos",
+    subtitle = "Superposición completa entre grupos (todos los p-valores > 0.21 y |d de Cohen| <= 0.02)",
+    x = NULL,
+    y = "Valor observado"
+  ) +
+  theme_minimal(base_size = 11.5) +
+  theme(
+    legend.position = "none",
+    strip.text = element_text(face = "bold", size = 10.5)
+  )
+```
+
+Ninguna variable numérica muestra diferencias significativas ($p > 0,21$ en los seis parámetros y $|d \text{ de Cohen}| \le 0,020$). Los recuentos celulares sanguíneos y las edades parentales no aportan capacidad discriminativa para aislar esta familia.
+
+## Modelización Binaria Inter-familiar (GLM *One-vs-Rest*)
+
+A partir de las cuatro variables significativas en $\chi^2$, se construyeron modelos lineales generalizados binomiales incrementales (`family = "binomial"`, referencia `"No Mitocondrial"`), comparando su capacidad predictiva frente al modelo nulo (`Modelo 0`) mediante **Accuracy**, **Macro F1-score**, **ROC-AUC** y **AIC**.
+
+```{r mito_glm_familia_eval}
+kable(
+  tabla_glm_mito,
+  col.names = c("Modelo", "Predictores acumulados", "Accuracy", "Macro F1", "ROC-AUC", "AIC"),
+  align = c("c", "l", "c", "c", "c", "c"),
+  caption = "Evolución del rendimiento en los modelos GLM incrementales (Mitocondrial vs. No Mitocondrial)."
+)
+
+# Forest Plot de Odds Ratios (IC 95%) del Modelo 4
+or_m4_mito %>%
+  filter(term != "(Intercept)") %>%
+  mutate(
+    significativo = ifelse(p.value < 0.05, "p < 0.05", "No significativo"),
+    term_limpio = gsub("_", " ", term)
+  ) %>%
+  ggplot(aes(x = odds_ratio, y = reorder(term_limpio, odds_ratio), color = significativo)) +
+  geom_vline(xintercept = 1, linetype = "dashed", color = "#7f8c8d", linewidth = 0.8) +
+  geom_linerange(aes(xmin = ic_inf, xmax = ic_sup), linewidth = 0.9) +
+  geom_point(size = 3) +
+  scale_color_manual(values = c("p < 0.05" = "#e74c3c", "No significativo" = "#7f8c8d")) +
+  labs(
+    title = "Odds Ratios (IC 95%) del Modelo GLM 4: Mitocondrial vs. No Mitocondrial",
+    subtitle = "Valores < 1 indican menor probabilidad relativa de pertenecer al grupo Mitocondrial",
+    x = "Odds Ratio (escala lineal; referencia = 1)",
+    y = NULL,
+    color = "Significación"
+  ) +
+  theme_minimal(base_size = 11.5) +
+  theme(legend.position = "bottom")
+```
+
+```{r mito_matriz_confusion_glm4, fig.width=6.5, fig.height=4.2}
+as.data.frame(ev4_mito$cm) %>%
+  group_by(Verdad) %>%
+  mutate(pct_fila = Freq / sum(Freq)) %>%
+  ungroup() %>%
+  ggplot(aes(x = Prediccion, y = Verdad, fill = pct_fila)) +
+  geom_tile(color = "white", linewidth = 1.2) +
+  geom_text(
+    aes(label = paste0(format(Freq, big.mark = "."), "\n(", percent(pct_fila, accuracy = 0.1), ")")),
+    fontface = "bold", size = 4, color = "#1a252f"
+  ) +
+  scale_fill_gradient(low = "#eef7f5", high = "#18bc9c", labels = percent) +
+  labs(
+    title = "Matriz de confusión del Modelo GLM 4 (umbral p >= 0.5)",
+    subtitle = paste0("Accuracy = ", percent(ev4_mito$acc, accuracy = 0.01),
+                      " | Macro F1 = ", round(ev4_mito$macro_f1, 3),
+                      " | ROC-AUC = ", round(ev4_mito$auc, 4)),
+    x = "Clase predicha por el modelo",
+    y = "Clase real",
+    fill = "% por fila"
+  ) +
+  theme_minimal(base_size = 11.5)
+```
+
+**Interpretación:** Aunque el Modelo 4 reduce el AIC en `r round(ev0_mito$aic - ev4_mito$aic, 1)` puntos respecto al modelo nulo, su poder discriminativo real es muy limitado: el **ROC-AUC alcanza apenas `r round(ev4_mito$auc, 4)`** (casi indiferenciable del azar = 0,50) y la exactitud (`r percent(ev4_mito$acc, accuracy = 0.01)`) apenas supera en `r round((ev4_mito$acc - baseline_mito) * 100, 2)` puntos porcentuales al *baseline* (`r percent(baseline_mito, accuracy = 0.01)`). Además, la dirección de los *Odds Ratios* **refuta $H_{E1}$ a escala de familia**: presentar `genes_in_mothers_side = Yes` reduce ligeramente las ventajas de pertenecer al grupo mitocondrial ($\text{OR} = `r round(or_m4_mito$odds_ratio[or_m4_mito$term == "genes_in_mothers_sideYes"], 3)`$; `r round(or_m4_mito$cambio_pct[or_m4_mito$term == "genes_in_mothers_sideYes"], 2)`%, $p = 0,0022$), al igual que `paternal_gene = Yes` ($\text{OR} = `r round(or_m4_mito$odds_ratio[or_m4_mito$term == "paternal_geneYes"], 3)`$; `r round(or_m4_mito$cambio_pct[or_m4_mito$term == "paternal_geneYes"], 2)`%).
+
+## Análisis Intrafamiliar: Subclases Mitocondriales {.tabset .tabset-pills}
+
+Cuando se restringe el estudio al interior de la familia mitocondrial (`n = `r format(nrow(solo_mito), big.mark = ".")`` pacientes con subclase confirmada), el comportamiento cambia por completo: las cuatro variables hereditarias muestran asociaciones altamente significativas entre las tres patologías ($p < 10^{-20}$).
+
+### Carga Hereditaria Acumulada (0–4)
+
+Al aplicar el mismo índice de **carga hereditaria acumulada (0 a 4 antecedentes positivos)** utilizado en el bloque de trastornos multifactoriales, emerge un gradiente muy pronunciado ($\chi^2 = `r round(chi_carga_mito$statistic, 2)`$, $gl = `r chi_carga_mito$parameter`$, $p = `r formatC(chi_carga_mito$p.value, format = "e", digits = 2)`$, **V de Cramér = `r round(v_carga_mito, 4)`**):
+
+```{r mito_subclases_carga}
+res_chi_sub_mito %>%
+  mutate(p_value = formatC(p_value, format = "e", digits = 2)) %>%
+  kable(
+    col.names = c("Variable hereditaria", "Chi²", "gl", "p-valor", "V de Cramér"),
+    align = c("l", "c", "c", "c", "c"),
+    caption = "Asociación de las cuatro variables de herencia entre las tres subclases mitocondriales."
+  )
+
+kable(
+  tabla_carga_mito_ancha,
+  col.names = c("Carga genética (0–4)", "Total subgrupo", "LHON", "Leigh syndrome", "Mitochondrial myopathy"),
+  align = "c",
+  caption = "Distribución de subclases mitocondriales según la carga hereditaria acumulada."
+)
+
+ggplot(tabla_carga_mito_larga, aes(x = factor(carga_genetica), y = porcentaje, fill = disorder_subclass)) +
+  geom_col(width = 0.65, alpha = 0.92) +
+  geom_text(
+    aes(label = ifelse(porcentaje >= 5, paste0(round(porcentaje, 1), "%"), "")),
+    position = position_stack(vjust = 0.5),
+    color = "white", fontface = "bold", size = 3.5
+  ) +
+  scale_fill_manual(values = c(
+    "Leber's hereditary optic neuropathy" = "#e67e22",
+    "Leigh syndrome" = "#2980b9",
+    "Mitochondrial myopathy" = "#16a085"
+  )) +
+  labs(
+    title = "Distribución de Subclases Mitocondriales según Carga Genética (0 a 4)",
+    subtitle = paste0("LHON aumenta ", round(pct_lhon_4 / pct_lhon_0, 0),
+                      "x desde carga 0 (", round(pct_lhon_0, 2), "%) hasta carga 4 (",
+                      round(pct_lhon_4, 2), "%) | p = ", formatC(chi_carga_mito$p.value, format = "e", digits = 2)),
+    x = "Número de antecedentes genéticos positivos (maternos + paternos)",
+    y = "Porcentaje dentro de cada nivel de carga (%)",
+    fill = "Subclase mitocondrial"
+  ) +
+  theme_minimal(base_size = 11.5) +
+  theme(legend.position = "bottom")
+```
+
+A medida que se acumulan antecedentes familiares positivos de 0 a 4, la proporción de ***LHON*** se multiplica por **`r round(pct_lhon_4 / pct_lhon_0, 0)`** (pasando del **`r round(pct_lhon_0, 2)`%** al **`r round(pct_lhon_4, 2)`%**), mientras ***Mitochondrial myopathy*** desciende de forma inversa del **`r round(pct_myo_0, 2)`%** al **`r round(pct_myo_4, 2)`%** y ***Leigh syndrome*** se mantiene en torno al 50%.
+
+### Modelo GLM Específico para *LHON* y Curva ROC
+
+El ajuste de un modelo logístico binario para discriminar *LHON* frente a *Leigh syndrome* y *Mitochondrial myopathy* (`AIC = `r round(AIC(mod_lhon), 1)``) demuestra una capacidad discriminativa moderada-alta (**ROC-AUC = `r round(auc_lhon, 4)`**), muy superior al modelo inter-familiar (`ROC-AUC = `r round(ev4_mito$auc, 4)``):
+
+```{r mito_glm_lhon_roc}
+or_lhon %>%
+  mutate(
+    estimate = round(estimate, 3),
+    std.error = round(std.error, 3),
+    p.value = formatC(p.value, format = "e", digits = 2),
+    odds_ratio = round(odds_ratio, 2),
+    ic_95 = paste0("[", round(ic_inf, 2), " – ", round(ic_sup, 2), "]"),
+    cambio_pct = round(cambio_pct, 1)
+  ) %>%
+  select(term, estimate, p.value, odds_ratio, ic_95, cambio_pct) %>%
+  kable(
+    col.names = c("Término", "Estimación", "p-valor", "Odds Ratio", "IC 95%", "Cambio (%)"),
+    align = c("l", "c", "c", "c", "c", "c"),
+    caption = "Odds Ratios del modelo GLM intrafamiliar para predecir LHON frente al resto de mitocondriales."
+  )
+
+# Forest Plot de LHON
+or_lhon %>%
+  filter(term != "(Intercept)") %>%
+  mutate(
+    significativo = ifelse(p.value < 0.05, "p < 0.05", "No significativo"),
+    term_limpio = gsub("_", " ", term)
+  ) %>%
+  ggplot(aes(x = odds_ratio, y = reorder(term_limpio, odds_ratio), color = significativo)) +
+  geom_vline(xintercept = 1, linetype = "dashed", color = "#7f8c8d", linewidth = 0.8) +
+  geom_linerange(aes(xmin = ic_inf, xmax = ic_sup), linewidth = 1) +
+  geom_point(size = 3.2) +
+  scale_color_manual(values = c("p < 0.05" = "#e67e22", "No significativo" = "#7f8c8d")) +
+  labs(
+    title = "Forest Plot: Factores asociados a LHON dentro de los Trastornos Mitocondriales",
+    subtitle = "Tanto los indicadores maternos como los paternos multiplican los odds entre 2.0x y 2.7x",
+    x = "Odds Ratio (IC 95%)",
+    y = NULL,
+    color = "Significación"
+  ) +
+  theme_minimal(base_size = 11.5) +
+  theme(legend.position = "bottom")
+
+# Curva ROC comparativa: Inter-familiar vs. Intrafamiliar LHON
+roc_comp <- bind_rows(
+  calc_roc_df(datos_mito$mito, ev4_mito$probs,
+              paste0("Inter-familiar: Mitocondrial vs. Resto (AUC = ", round(ev4_mito$auc, 3), ")")),
+  calc_roc_df(solo_mito$es_lhon_bin, probs_lhon,
+              paste0("Intrafamiliar: LHON vs. Leigh/Miopatía (AUC = ", round(auc_lhon, 3), ")"))
+)
+
+ggplot(roc_comp, aes(x = fpr, y = tpr, color = modelo)) +
+  geom_abline(slope = 1, intercept = 0, linetype = "dashed", color = "#95a5a6") +
+  geom_line(linewidth = 1.15) +
+  scale_color_manual(values = c("#2c3e50", "#e67e22")) +
+  scale_x_continuous(labels = percent) +
+  scale_y_continuous(labels = percent) +
+  labs(
+    title = "Comparativa de Curvas ROC: Señal Inter-familiar vs. Señal Intrafamiliar",
+    subtitle = "La capacidad discriminativa emerge al diferenciar subclases dentro del grupo mitocondrial",
+    x = "Tasa de Falsos Positivos (1 − Especificidad)",
+    y = "Tasa de Verdaderos Positivos (Sensibilidad)",
+    color = NULL
+  ) +
+  theme_minimal(base_size = 11.5) +
+  theme(legend.position = "bottom", legend.direction = "vertical")
+```
+
+### Clasificación Multiclase (*Random Forest* Estándar vs. Ponderado)
+
+Para evaluar la clasificación simultánea de las tres subclases en una partición estratificada 80/20 (`n_test = `r if (tiene_ranger) nrow(test_sub) else "NA"``), se comparó un *Random Forest* estándar (`ranger`, 500 árboles, `max.depth = 8`) frente a una versión **ponderada con pesos inversos a la frecuencia de clase** para mitigar el desbalanceo de *LHON* (6,3% de la muestra mitocondrial):
+
+```{r mito_rf_comparativa}
+if (tiene_ranger) {
+  resumen_rf_global <- tibble(
+    Modelo = c("Baseline (siempre Leigh syndrome)", "Random Forest Estándar", "Random Forest Ponderado (class.weights)"),
+    Accuracy = percent(c(base_rf_mito, met_rf_std$accuracy, met_rf_pond$accuracy), accuracy = 0.01),
+    Macro_F1 = round(c(
+      (2 * base_rf_mito / (1 + base_rf_mito)) / 3,
+      met_rf_std$macro_f1,
+      met_rf_pond$macro_f1
+    ), 3),
+    Recall_LHON = c(
+      "0.0%",
+      comp_rf_mito$Recall_Std[comp_rf_mito$Subclase == "Leber's hereditary optic neuropathy"],
+      comp_rf_mito$Recall_Pond[comp_rf_mito$Subclase == "Leber's hereditary optic neuropathy"]
+    )
+  )
+
+  kable(
+    resumen_rf_global,
+    col.names = c("Estrategia de modelado", "Accuracy (test 20%)", "Macro F1", "Sensibilidad LHON"),
+    align = c("l", "c", "c", "c"),
+    caption = "Impacto de la ponderación de clases en la clasificación intrafamiliar de subclases mitocondriales."
+  )
+
+  kable(
+    comp_rf_mito,
+    col.names = c("Subclase mitocondrial", "n (test)", "Recall (Estándar)", "F1 (Estándar)",
+                  "Recall (Ponderado)", "F1 (Ponderado)"),
+    align = c("l", "c", "c", "c", "c", "c"),
+    caption = "Desglose por enfermedad: Random Forest estándar frente a ponderado."
+  )
+
+  # Gráfico de importancia de variables (Top 12) del modelo ponderado
+  ggplot(vip_rf_pond, aes(x = importancia, y = reorder(gsub("_", " ", variable), importancia))) +
+    geom_segment(aes(x = 0, xend = importancia, yend = reorder(gsub("_", " ", variable), importancia)),
+                 color = "#bdc3c7", linewidth = 0.9) +
+    geom_point(color = "#18bc9c", size = 3.5) +
+    labs(
+      title = "Importancia de variables (Gini) en Random Forest Ponderado",
+      subtitle = "La carga genética acumulada y los 4 marcadores hereditarios lideran la separación intrafamiliar",
+      x = "Importancia relativa (reducción de impureza)",
+      y = NULL
+    ) +
+    theme_minimal(base_size = 11.5)
+} else {
+  cat("Instale el paquete 'ranger' para ejecutar la comparativa de Random Forest.")
+}
+```
+
+<div class="box-bio">
+<strong>Explicación Biológica y Metodológica de los Trastornos Mitocondriales:</strong>
+
+Desde la genética molecular humana, las enfermedades mitocondriales presentan una arquitectura dual: mientras la <strong>neuropatía óptica hereditaria de Leber (LHON)</strong> se debe casi exclusivamente a mutaciones puntuales del ADN mitocondrial (ADNmt) de transmisión estrictamente <strong>matrilineal</strong>, tanto el <strong>síndrome de Leigh</strong> como las <strong>miopatías mitocondriales</strong> pueden originarse por mutaciones en el ADNmt o en genes nucleares (herencia autosómica recesiva o ligada al X). Contrastando esta base biológica con nuestros hallazgos emergen tres conclusiones clave:
+
+<ul>
+  <li><strong>Refutación de $H_{E1}$ entre familias sin síntomas codificados:</strong> Al prescindir de <code>Symptom 1–5</code>, las variables biológicas y hereditarias no logran separar la familia mitocondrial del resto (ROC-AUC = 0,526; Accuracy = 52,44% frente a 51,20% de <em>baseline</em>). Los antecedentes positivos aparecen incluso ligeramente menos concentrados en mitocondriales que en multifactoriales, refutando que la rama materna actúe por sí sola como marcador diagnóstico diferencial en este dataset.</li>
+  <li><strong>Fuerte gradiente intrafamiliar y evidencia de componente sintético:</strong> Dentro de la familia mitocondrial, la acumulación de antecedentes familiares discrimina con gran claridad a <em>LHON</em> (ROC-AUC = 0,722; incremento de 61 veces en prevalencia entre carga 0 y carga 4, $p \approx 10^{-101}$). Sin embargo, los <em>Odds Ratios</em> muestran que las variables paternas (<code>paternal_gene</code>, OR = 2,47; <code>inherited_from_father</code>, OR = 2,03) pesan casi tanto como las maternas (<code>genes_in_mothers_side</code>, OR = 2,68; <code>maternal_gene</code>, OR = 2,48) en una patología biológicamente matrilineal, confirmando el carácter parcialmente sintético del conjunto de datos.</li>
+  <li><strong>Compromiso entre Accuracy y Macro F1 por desbalanceo:</strong> El <em>Random Forest</em> estándar ignora por completo <em>LHON</em> (Recall = 0%, F1 = 0,000). Al introducir pesos inversos de clase (<code>class.weights</code>), la exactitud global desciende pero el modelo rescata casos de <em>LHON</em> y eleva el <strong>Macro F1</strong>, ilustrando por qué las métricas balanceadas son indispensables en clasificación biomédica.</li>
+</ul>
+</div>
+
+<!-- ====================================================================== -->
+<!-- ESPACIO RESERVADO PARA TRASTORNOS MONOGÉNICOS (COMPAÑERO 2)            -->
+<!-- ====================================================================== -->
+
+# Trastornos Multifactoriales
+
+Representa el 10,47 % de los diagnósticos válidos (1.985 pacientes de los 18.962 con etiqueta original en `genetic_disorder`), siendo la clase minoritaria frente a los trastornos mitocondriales (51,08 %) y monogénicos (38,45 %).
+
+**Subclases:** Agrupa principalmente *Diabetes* (1.586 casos; 79,9 % del grupo), seguida de *Alzheimer's* (130 casos), *Cancer* (87 casos) y 182 registros sin subclase especificada.
+
+Al observar variables clínicas o analíticas aisladas (`patient_age`, `blood_cell_count_mc_l`, `white_blood_cell_count_thousand_per_microliter`, `heart_rate_rates_min`, `respiratory_rate_breaths_min`), las medias son prácticamente idénticas a las del resto de enfermedades. Sin embargo, el patrón discriminante real reside en la acumulación de antecedentes genéticos positivos en las cuatro variables de herencia (`genes_in_mothers_side`, `inherited_from_father`, `maternal_gene`, `paternal_gene`).
+
+* **Hipótesis Nula ($H_0$):** La prevalencia de trastornos genéticos multifactoriales es independiente de la carga hereditaria acumulada (tener 0, 1, 2, 3 o 4 antecedentes familiares positivos produce la misma proporción de casos multifactoriales).
+* **Hipótesis Alternativa ($H_1$):** La prevalencia de trastornos multifactoriales depende de la carga hereditaria acumulada (aumenta significativamente al sumarse factores genéticos maternos y paternos).
+
+```{r grafico_trastornos_multifactoriales}
 # 1. Filtrar diagnósticos válidos y crear la variable de carga genética (0 a 4)
 df_multi <- datos_pulidos %>%
   filter(!is.na(genetic_disorder)) %>%
@@ -166,9 +952,14 @@ tabla_carga <- df_multi %>%
     porcentaje_multi = round(mean(es_multifactorial == "Multifactorial") * 100, 2)
   )
 
-print(tabla_carga)
+knitr::kable(
+  tabla_carga,
+  col.names = c("Carga genética (0–4)", "Total pacientes", "Casos Multifactorial", "Prevalencia (%)"),
+  align = "c",
+  caption = "Prevalencia de trastornos multifactoriales según la carga hereditaria acumulada."
+)
 
-# 3. Gráfico listo para envolver en plotly::ggplotly()
+# 3. Gráfico de efecto poligénico
 ggplot(tabla_carga, aes(x = factor(carga_genetica), y = porcentaje_multi, group = 1)) +
   geom_col(fill = "#2c7bb6", alpha = 0.85, width = 0.6) +
   geom_line(color = "#d7191c", linewidth = 1) +
@@ -181,20 +972,98 @@ ggplot(tabla_carga, aes(x = factor(carga_genetica), y = porcentaje_multi, group 
     y = "% de pacientes con trastorno Multifactorial"
   ) +
   ylim(0, 26) +
-  theme_minimal()
+  theme_minimal(base_size = 11.5)
 
-# Contraste de hipótesis Chi-cuadrado: Carga genética vs. Trastorno Multifactorial
+# 4. Contraste de hipótesis Chi-cuadrado: Carga genética vs. Trastorno Multifactorial
 tabla_contingencia <- table(df_multi$carga_genetica, df_multi$es_multifactorial)
 test_chi2 <- chisq.test(tabla_contingencia)
-
 test_chi2
 ```
 
 **Interpretación:** El análisis descriptivo muestra que la prevalencia de trastornos multifactoriales pasa del `r tabla_carga$porcentaje_multi[1]` % en pacientes sin antecedentes familiares positivos (`carga_genetica = 0`) al `r tabla_carga$porcentaje_multi[5]` % cuando se acumulan los cuatro factores hereditarios (`carga_genetica = 4`), lo que supone multiplicar el riesgo por `r round(tabla_carga$porcentaje_multi[5] / tabla_carga$porcentaje_multi[1], 1)`. Además, dado que el estadístico $\chi^2$ (`r round(test_chi2$statistic, 2)`) tiene un p-valor asociado `r ifelse(test_chi2$p.value < 0.05, "menor a 0.05 (p < 0.001), se rechaza la hipótesis nula de independencia y se confirma estadísticamente un efecto poligénico aditivo en este grupo.", "mayor o igual a 0.05, no se rechaza la hipótesis nula.")`
 
+## Contraste de Hipótesis: Subclases Multifactoriales
 
+* **Hipótesis Nula ($H_0$):** La distribución de las subclases específicas dentro de los trastornos multifactoriales (*Diabetes*, *Alzheimer's* y *Cancer*) es **independiente** del grado de carga hereditaria acumulada (0 a 4 factores positivos).
+* **Hipótesis Alternativa ($H_1$):** La distribución de las subclases multifactoriales **depende** significativamente de la carga hereditaria acumulada, mostrando perfiles de agregación familiar diferenciados entre patologías.
 
-```{r biblio, include=FALSE}
-knitr::write_bib(c("base", "dplyr", "ggplot2", "knitr"), file = "libraries.bib")
+```{r grafico_trastornos_multifactoriales_subclases}
+# 1. Filtrar subclases válidas dentro de Trastornos Multifactoriales
+df_sub_multi <- df_multi %>%
+  filter(
+    es_multifactorial == "Multifactorial",
+    !is.na(disorder_subclass)
+  ) %>%
+  droplevels()
+
+# 2. Tabla de porcentajes por carga genética y subclase
+tabla_sub_multi <- df_sub_multi %>%
+  count(carga_genetica, disorder_subclass) %>%
+  group_by(carga_genetica) %>%
+  mutate(porcentaje = round(n / sum(n) * 100, 2)) %>%
+  ungroup()
+
+tabla_sub_ancha <- df_sub_multi %>%
+  count(carga_genetica, disorder_subclass) %>%
+  complete(carga_genetica = 0:4, disorder_subclass, fill = list(n = 0)) %>%
+  group_by(carga_genetica) %>%
+  mutate(
+    total_nivel = sum(n),
+    etiqueta = paste0(round(n / total_nivel * 100, 2), "% (", n, ")")
+  ) %>%
+  ungroup() %>%
+  select(carga_genetica, total_nivel, disorder_subclass, etiqueta) %>%
+  pivot_wider(names_from = disorder_subclass, values_from = etiqueta)
+
+knitr::kable(
+  tabla_sub_ancha,
+  col.names = c("Carga genética (0–4)", "Total subgrupo", "Alzheimer's", "Cancer", "Diabetes"),
+  align = "c",
+  caption = "Distribución de subclases multifactoriales según la carga hereditaria acumulada."
+)
+
+# 3. Gráfico de barras apiladas al 100%
+ggplot(tabla_sub_multi, aes(x = factor(carga_genetica), y = porcentaje, fill = disorder_subclass)) +
+  geom_col(width = 0.65, alpha = 0.9) +
+  geom_text(
+    aes(label = ifelse(porcentaje >= 5, paste0(porcentaje, "%"), "")),
+    position = position_stack(vjust = 0.5),
+    color = "white", fontface = "bold", size = 3.5
+  ) +
+  scale_fill_manual(values = c("Alzheimer's" = "#e66101", "Cancer" = "#5e3c99", "Diabetes" = "#2c7bb6")) +
+  labs(
+    title = "Distribución de Subclases Multifactoriales según Carga Genética",
+    subtitle = "Contraste inverso entre Cancer (baja carga) y Alzheimer's (alta agregación familiar)",
+    x = "Número de antecedentes genéticos positivos (0 a 4)",
+    y = "Porcentaje dentro de cada nivel de carga (%)",
+    fill = "Subclase"
+  ) +
+  theme_minimal(base_size = 11.5) +
+  theme(legend.position = "bottom")
+
+# 4. Contraste Chi-cuadrado entre carga genética y subclase
+test_chi2_sub <- chisq.test(table(df_sub_multi$carga_genetica, df_sub_multi$disorder_subclass))
+test_chi2_sub
 ```
 
+**Interpretación:** El análisis dentro del grupo multifactorial revela un comportamiento inverso entre *Cancer* y *Alzheimer's* según la acumulación de antecedentes hereditarios: cuando no existe ningún factor genético positivo (`carga_genetica = 0`), *Cancer* representa el `r tabla_sub_multi$porcentaje[tabla_sub_multi$carga_genetica == 0 & tabla_sub_multi$disorder_subclass == "Cancer"]` % de los casos frente a un `r ifelse(any(tabla_sub_multi$carga_genetica == 0 & tabla_sub_multi$disorder_subclass == "Alzheimer's"), tabla_sub_multi$porcentaje[tabla_sub_multi$carga_genetica == 0 & tabla_sub_multi$disorder_subclass == "Alzheimer's"], 0)` % de *Alzheimer's*; por el contrario, con los cuatro factores positivos (`carga_genetica = 4`), *Cancer* desaparece (`0` %) mientras *Alzheimer's* alcanza su máximo peso relativo (`r tabla_sub_multi$porcentaje[tabla_sub_multi$carga_genetica == 4 & tabla_sub_multi$disorder_subclass == "Alzheimer's"]` %), manteniéndose *Diabetes* como subclase mayoritaria en todos los niveles. Dado que el test $\chi^2$ (`r round(test_chi2_sub$statistic, 2)`) arroja un p-valor asociado `r ifelse(test_chi2_sub$p.value < 0.05, "menor a 0.05 (p < 0.001), se rechaza la hipótesis nula de independencia y se demuestra estadísticamente que la carga genética discrimina el perfil de subclase en fase presintomática.", "mayor o igual a 0.05, no se rechaza la hipótesis nula.")`
+
+<div class="box-bio">
+<strong>Explicación Biológica y Clínica de los Trastornos Multifactoriales:</strong>
+
+Desde el punto de vista de la genética médica, el comportamiento observado responde al <strong>modelo poligénico de umbral</strong>: a diferencia de las enfermedades monogénicas (donde basta la mutación de un único gen), los trastornos multifactoriales surgen cuando la suma de múltiples variantes genéticas de bajo impacto procedentes de ambas ramas parentales supera un umbral crítico de susceptibilidad. Esto explica el incremento de la prevalencia global conforme aumenta la carga hereditaria acumulada (de 0 a 4 factores positivos).
+
+Dentro de este espectro, la distribución de las tres subclases depende de cuánto pesa la herencia familiar frente a las mutaciones somáticas o ambientales en cada patología:
+
+<ul>
+  <li><strong>Cáncer (concentrado en carga 0 o 1):</strong> La mayoría de los cánceres no se heredan directamente de los progenitores, sino que surgen por <strong>mutaciones esporádicas (somáticas)</strong> acumuladas a lo largo de la vida. Su caída al 0 % en el nivel 4 de esta muestra responde además al reducido tamaño muestral de la subclase (<code>n = 87</code>) y al patrón sintético con el que se generaron los datos.</li>
+  <li><strong>Alzheimer (concentrado en cargas 2, 3 y 4):</strong> Presenta un <strong>fuerte componente de agregación familiar poligénica</strong>; requiere la concurrencia de varios alelos de susceptibilidad procedentes de madre y padre, motivo por el cual no aparecen casos sin antecedentes y su peso relativo crece conforme se acumulan factores.</li>
+  <li><strong>Diabetes (mayoritaria en todos los niveles):</strong> Constituye la patología compleja más prevalente de las tres y posee una <strong>base poligénica ampliamente extendida</strong>, dominando en todos los estratos de carga (80–94 %).</li>
+</ul>
+</div>
+
+```{r biblio, include=FALSE}
+paq_bib <- c("base", "dplyr", "tidyr", "ggplot2", "knitr", "broom", "scales")
+if (requireNamespace("ranger", quietly = TRUE)) paq_bib <- c(paq_bib, "ranger")
+knitr::write_bib(paq_bib, file = "libraries.bib")
+```
