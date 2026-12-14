@@ -914,7 +914,7 @@ Desde la genética molecular humana, las enfermedades mitocondriales presentan u
 </ul>
 </div>
 
-##Enfermedades monogenicas
+## Enfermedades monogenicas
 
 ### Planteamiento del problema e hipótesis
 
@@ -932,9 +932,9 @@ A partir de este planteamiento se establecen las siguientes hipótesis:
 
 **Hipótesis alternativa ($H_1$):** Existe una asociación estadísticamente significativa entre al menos una de las variables explicativas seleccionadas y la clasificación de los pacientes según el tipo de herencia genética.
 
-###Modelo con variables significativas para enfermedades monogenicas y no monogenicas
+### Modelo con variables significativas para enfermedades monogenicas y no monogenicas
 
-```{r gráfico TRASTORNOmonogenicos, echo=FALSE}
+```{r gráfico TRASTORNOmonogenicos}
 #CLASIFICO LOS DATOS EDE FORMA BINARIA 
 datos_pulidos
 table(datos_pulidos$genetic_disorder, useNA = "ifany")
@@ -981,7 +981,7 @@ ggplot(tabla_monogenica, aes(x = categoria, y = n, fill = categoria)) +
 
 ```
 
-```{r CREACIONDELMODELO , echo=FALSE}
+```{r CREACIONDELMODELO ,}
 #División 80 % entrenamiento y 20 % prueba PARA CREAR EL MODELO
 set.seed(123)
 
@@ -1201,7 +1201,7 @@ Tras comparar los resultados obtenidos, se comprobó que ninguno de los modelos 
 No obstante, hay que destacar que el modelo seleccionado presenta ciertas limitaciones. Su área bajo la curva ROC (AUC) es de 0,5349, un valor muy próximo a 0,5, lo que indica una capacidad discriminativa reducida. Además, la matriz de confusión muestra una sensibilidad muy baja para identificar las enfermedades monogénicas.
 
 Por tanto, aunque este ha sido el mejor modelo obtenido entre los probados, sus resultados indican que los datos disponibles y las variables utilizadas no permiten conseguir una clasificación suficientemente precisa. Se considera, por ello, el modelo con mejor rendimiento relativo dentro de los evaluados, pero no un modelo predictivo fiable.
-###Modelo con variables significativas para enfermedades monogenicas(disorder_subclass)
+### Modelo con variables significativas para enfermedades monogenicas(disorder_subclass)
 Hipótesis de la subclases
 
 - **H₀ (hipótesis nula):** Las variables disponibles no permiten diferenciar adecuadamente entre fibrosis quística, hemocromatosis y enfermedad de Tay-Sachs.
