@@ -568,6 +568,9 @@ Por tanto, los resultados muestran que el modelo no consigue diferenciar adecuad
 
 En conclusión, el modelo presenta un rendimiento predictivo deficiente y no puede considerarse fiable para clasificar correctamente las enfermedades monogénicas y no monogénicas.
 
+
+Con esto se podria decir que los resultados indican que no podemos aceptar la hipótesis alternativa (H₁), ya que el modelo no ha conseguido diferenciar adecuadamente las enfermedades monogénicas de las no monogénicas.
+
 #### Comparación y selección del modelo definitivo
 
 Durante el desarrollo del análisis se probaron diferentes modelos predictivos, incluyendo modelos de regresión logística y Random Forest, con el objetivo de encontrar el que ofreciera mejores resultados en la clasificación de enfermedades monogénicas y no monogénicas.
@@ -578,9 +581,19 @@ No obstante, hay que destacar que el modelo seleccionado presenta ciertas limita
 
 Por tanto, aunque este ha sido el mejor modelo obtenido entre los probados, sus resultados indican que los datos disponibles y las variables utilizadas no permiten conseguir una clasificación suficientemente precisa. Se considera, por ello, el modelo con mejor rendimiento relativo dentro de los evaluados, pero no un modelo predictivo fiable.
 ###Modelo con variables significativas para enfermedades monogenicas(disorder_subclass)
+Hipótesis de la subclases
 
-```{r}
-datos_pulidos
+- **H₀ (hipótesis nula):** Las variables disponibles no permiten diferenciar adecuadamente entre fibrosis quística, hemocromatosis y enfermedad de Tay-Sachs.
+
+- **H₁ (hipótesis alternativa):** Aunque la clasificación de las enfermedades monogénicas ha resultado complicada en la tarea anterior, algunas variables genéticas, familiares y clínicas pueden aportar información útil para diferenciar entre las tres enfermedades.
+
+El objetivo es comprobar si, a pesar de las dificultades encontradas en la clasificación binaria, existen características específicas que permitan identificar patrones propios de cada enfermedad y mejorar su clasificación individual.
+#### Selección de variables
+Tras realizar las pruebas Chi-cuadrado, se decidió seleccionar únicamente las variables `inherited_from_father` y `maternal_gene`, ya que ambas presentaron diferencias estadísticamente significativas entre las tres enfermedades (p < 0,05).
+
+Por tanto, los modelos de clasificación de esta tarea se construirán utilizando exclusivamente estas dos variables predictoras, con el objetivo de evaluar su capacidad para diferenciar entre fibrosis quística, hemocromatosis y enfermedad de Tay-Sachs.
+```{r variables a elegir}
+
 datos_mono <- datos_pulidos %>%
   # Recuperar el trastorno a partir de la subclase cuando falta
   mutate(
@@ -597,7 +610,7 @@ datos_mono <- datos_pulidos %>%
   # La variable objetivo pasa a ser la subclase; genetic_disorder ya no aporta
   select(-genetic_disorder) %>%
   mutate(disorder_subclass = droplevels(factor(disorder_subclass)))
-dim(datos_mono)
+
 datos_mono <- datos_mono %>%
   mutate(
     heart_rate_rates_min = datos_pulidos$heart_rate_rates_min[
@@ -606,8 +619,8 @@ datos_mono <- datos_mono %>%
   )
 
 vars <- datos_mono %>%
-  select(-disorder_subclass) %>%
-  names()
+  select(-disorder_subclass) 
+  
 
 y <- datos_mono$disorder_subclass
 vars_categoricas <- vars(C("genes_in_mother_s_side",
@@ -647,102 +660,369 @@ vars_numericas <- vars_numericas[!is.na(vars_numericas)]
 # 1. Genes por parte materna
 tabla1 <- table(datos_mono$genes_in_mothers_side, y)
 chi1 <- chisq.test(tabla1)
-chi1
+
 
 # 2. Herencia por parte paterna
 tabla2 <- table(datos_mono$inherited_from_father, y)
 chi2 <- chisq.test(tabla2)
-chi2
+
 
 # 3. Gen materno
 tabla3 <- table(datos_mono$maternal_gene, y)
 chi3 <- chisq.test(tabla3)
-chi3
+
 
 # 4. Gen paterno
 tabla4 <- table(datos_mono$paternal_gene, y)
 chi4 <- chisq.test(tabla4)
-chi4
+
 
 # 5. Asfixia durante el nacimiento
 tabla5 <- table(datos_mono$birth_asphyxia, y)
 chi5 <- chisq.test(tabla5)
-chi5
+
 
 # 6. Ácido fólico
 tabla6 <- table(datos_mono$folic_acid_details_peri_conceptional, y)
 chi6 <- chisq.test(tabla6)
-chi6
+
 
 # 7. Enfermedades maternas graves
 tabla7 <- table(datos_mono$h_o_serious_maternal_illness, y)
 chi7 <- chisq.test(tabla7)
-chi7
+
 
 # 8. Exposición a radiación
 tabla8 <- table(datos_mono$h_o_radiation_exposure_x_ray, y)
 chi8 <- chisq.test(tabla8)
-chi8
+
 
 # 9. Consumo de sustancias
 tabla9 <- table(datos_mono$h_o_substance_abuse, y)
 chi9 <- chisq.test(tabla9)
-chi9
+
 
 # 10. Concepción asistida
 tabla10 <- table(datos_mono$assisted_conception_ivf_art, y)
 chi10 <- chisq.test(tabla10)
-chi10
+
 
 # 11. Anomalías en embarazos anteriores
 tabla11 <- table(datos_mono$history_of_anomalies_in_previous_pregnancies, y)
 chi11 <- chisq.test(tabla11)
-chi11
+
 
 # 12. Defectos congénitos
 tabla12 <- table(datos_mono$birth_defects, y)
 chi12 <- chisq.test(tabla12)
-chi12
+
 
 # 13. Resultado del análisis sanguíneo
 tabla13 <- table(datos_mono$blood_test_result, y)
 chi13 <- chisq.test(tabla13)
-chi13
+
 
 
 # vamos con la numericas
 # 1. Recuento de células sanguíneas
 kw1 <- kruskal.test(datos_mono[[vars_numericas[1]]] ~ y)
-kw1
+
 
 
 # 1. Recuento de células sanguíneas
 kw1 <- kruskal.test(datos_mono[[vars_numericas[1]]] ~ y)
-kw1
+
 
 # 2. Recuento de glóbulos blancos
 kw2 <- kruskal.test(datos_mono[[vars_numericas[2]]] ~ y)
-kw2
+
 
 # 3. Edad de la madre
 kw3 <- kruskal.test(datos_mono[[vars_numericas[3]]] ~ y)
-kw3
+
 
 # 4. Edad del padre
 kw4 <- kruskal.test(datos_mono[[vars_numericas[4]]] ~ y)
-kw4
+
 
 # 5. Número de abortos anteriores
 kw5 <- kruskal.test(datos_mono[[vars_numericas[5]]] ~ y)
-kw5
+
 
 # 6. Edad del paciente
 kw6 <- kruskal.test(datos_mono[[vars_numericas[6]]] ~ y)
-kw6
 
+# Variables categóricas
+resultados_chi <- list(chi1, chi2, chi3, chi4, chi5, chi6,
+                       chi7, chi8, chi9, chi10, chi11, chi12, chi13)
+
+nombres_chi <- c(
+  "Genes por parte materna",
+  "Herencia por parte paterna",
+  "Gen materno",
+  "Gen paterno",
+  "Asfixia durante el nacimiento",
+  "Ácido fólico",
+  "Enfermedades maternas graves",
+  "Exposición a radiación",
+  "Consumo de sustancias",
+  "Concepción asistida",
+  "Anomalías en embarazos anteriores",
+  "Defectos congénitos",
+  "Resultado del análisis sanguíneo"
+)
+
+# Variables numéricas
+resultados_kw <- list(kw1, kw2, kw3, kw4, kw5, kw6)
+
+nombres_kw <- c(
+  "Recuento de células sanguíneas",
+  "Recuento de glóbulos blancos",
+  "Edad de la madre",
+  "Edad del padre",
+  "Número de abortos anteriores",
+  "Edad del paciente"
+)
+
+# Crear tabla de categóricas
+tabla_chi <- data.frame(
+  Variable = nombres_chi,
+  Tipo = "Categórica",
+  Prueba = "Chi-cuadrado",
+  Estadistico = sapply(resultados_chi, function(x) unname(x$statistic)),
+  p_valor = sapply(resultados_chi, function(x) x$p.value)
+)
+
+# Crear tabla de numéricas
+tabla_kw <- data.frame(
+  Variable = nombres_kw,
+  Tipo = "Numérica",
+  Prueba = "Kruskal-Wallis",
+  Estadistico = sapply(resultados_kw, function(x) unname(x$statistic)),
+  p_valor = sapply(resultados_kw, function(x) x$p.value)
+)
+
+# Unir ambas tablas
+tabla_final <- bind_rows(tabla_chi, tabla_kw) %>%
+  mutate(
+    Significacion = case_when(
+      is.na(p_valor) ~ "No calculable",
+      p_valor < 0.05 ~ "Significativa",
+      TRUE ~ "No significativa"
+    ),
+    p_valor = ifelse(
+      is.na(p_valor), NA,
+      ifelse(p_valor < 0.0001, "<0.0001",
+             format(round(p_valor, 4), nsmall = 4))
+    )
+  )
+
+# Mostrar tabla
+library(kableExtra)
+
+knitr::kable(
+  tabla_final,
+  col.names = c(
+    "Variable", "Tipo", "Prueba",
+    "Estadístico", "Valor p", "Significación"
+  ),
+  caption = "Resultados de las pruebas estadísticas",
+  align = "l",
+  escape = FALSE
+) %>%
+  kable_styling(full_width = FALSE) %>%
+  row_spec(
+    which(tabla_final$Significacion == "Significativa"),
+    background = "#D9EAD3",
+    color = "#006100",
+    bold = TRUE
+  )
 
 
 ```
+
+
+Las variables que mostraron diferencias estadísticamente significativas entre las tres enfermedades fueron `inherited_from_father` y `maternal_gene`, ambas con un valor p inferior a 0,05 (p < 0,001). Por tanto, se seleccionaron como variables predictoras para construir los modelos de regresión logística multinomial.
+###Modelizacion con las variables significativa
+
+```{r MODELIZACION }
+# ya sabemos quienes quienes tienen asociacion . vamos a mirar cuanta
+
+
+
+tabla2 <- table(datos_mono$inherited_from_father, y)
+
+chi2 <- chisq.test(tabla2)
+
+V2 <- sqrt(
+  as.numeric(chi2$statistic) /
+    (sum(tabla2) * min(nrow(tabla2)-1, ncol(tabla2)-1))
+)
+
+tabla3 <- table(datos_mono$maternal_gene, y)
+
+chi3 <- chisq.test(tabla3)
+
+V3 <- sqrt(
+  as.numeric(chi3$statistic) /
+    (sum(tabla3) * min(nrow(tabla3)-1, ncol(tabla3)-1))
+)
+
+# modelizacion
+
+# Modelo 1: enfermedad frente a herencia paterna
+
+model1 <- multinom(
+  disorder_subclass ~ inherited_from_father,
+  data = train,
+  trace = FALSE
+)
+
+
+
+aic1 <- AIC(model1)
+
+
+# Modelo 2: enfermedad frente a gen materno
+
+model2 <- multinom(
+  disorder_subclass ~ maternal_gene,
+  data = train,
+  trace = FALSE
+)
+
+
+aic2 <- AIC(model2)
+
+
+# Modelo 3: herencia paterna y gen materno
+
+model3 <- multinom(
+  disorder_subclass ~ inherited_from_father +
+    maternal_gene,
+  data = train,
+  trace = FALSE
+)
+
+
+
+aic3 <- AIC(model3)
+
+
+# Predicción del modelo 1
+
+pred1 <- predict(model1, newdata = test)
+
+
+
+acc1 <- mean(pred1 == test$disorder_subclass)
+
+
+# Predicción del modelo 2
+
+pred2 <- predict(model2, newdata = test)
+
+
+
+acc2 <- mean(pred2 == test$disorder_subclass)
+
+
+# Predicción del modelo 3
+
+pred3 <- predict(model3, newdata = test)
+
+
+
+acc3 <- mean(pred3 == test$disorder_subclass)
+
+
+# Comparación de los modelos
+
+resultados_modelos <- data.frame(
+  Modelo = c("Modelo 1", "Modelo 2", "Modelo 3"),
+  Variables = c(
+    "Herencia paterna",
+    "Gen materno",
+    "Herencia paterna + gen materno"
+  ),
+  AIC = c(aic1, aic2, aic3),
+  Precision = c(acc1, acc2, acc3)
+)
+
+resultados_modelos %>%
+  mutate(
+    Precision = percent(Precision, accuracy = 0.1)
+  ) %>%
+  kable(
+    caption = "Comparación de los modelos de regresión multinomial",
+    col.names = c("Modelo", "Variables", "AIC", "Precisión"),
+    align = "l"
+  )
+
+```
+
+
+ Tras comparar los tres modelos de regresión logística multinomial, se decidió seleccionar el modelo 3, que incorpora conjuntamente las variables `inherited_from_father` y `maternal_gene`.
+
+Esta decisión se basa en que presentó el valor AIC más bajo (11524,20), lo que indica un mejor ajuste del modelo en comparación con los otros dos. Además, obtuvo la mayor precisión de clasificación, con un 51,41 %, frente al 47,21 % del modelo 1 y el 49,69 % del modelo 2.
+
+Por tanto, el modelo 3 se considera el mejor de los tres modelos evaluados y se utilizará para realizar la evaluación final mediante la matriz de confusión y otras métricas de clasificación.
+
+Ahora veremos la veracidad de este modelo 
+```{r VERACIDAD}
+# Evaluación del modelo 3
+
+matriz3 <- table(
+  Observado = test$disorder_subclass,
+  Predicho = pred3
+)
+
+# Accuracy global
+accuracy <- sum(diag(matriz3)) / sum(matriz3)
+
+# Sensibilidad por enfermedad
+sensibilidad <- diag(matriz3) / rowSums(matriz3)
+
+# Especificidad por enfermedad
+especificidad <- sapply(1:nrow(matriz3), function(i) {
+  sum(matriz3[-i, -i]) / sum(matriz3[-i, ])
+})
+
+# Crear tabla de resultados
+tabla_metricas <- data.frame(
+  Enfermedad = rownames(matriz3),
+  Sensibilidad = as.numeric(sensibilidad),
+  Especificidad = as.numeric(especificidad)
+)
+
+# Mostrar resultados
+tabla_metricas %>%
+  mutate(
+    Sensibilidad = scales::percent(Sensibilidad, accuracy = 0.01),
+    Especificidad = scales::percent(Especificidad, accuracy = 0.01)
+  ) %>%
+  kable(
+    caption = "Métricas de clasificación del modelo 3",
+    col.names = c("Enfermedad", "Sensibilidad", "Especificidad"),
+    align = "l"
+  )
+
+# Tabla de precisión global
+data.frame(
+  Indicador = "Accuracy global",
+  Resultado = scales::percent(accuracy, accuracy = 0.01)
+) %>%
+  kable(caption = "Precisión global del modelo 3")
+```
+
+#### Conclusión y análisis
+
+El modelo 3 obtiene una precisión global del 51,41 %. Presenta una buena sensibilidad para la fibrosis quística (79,42 %), pero no identifica ningún caso de hemocromatosis (0 %) y obtiene un 42,01 % para Tay-Sachs.
+
+En conclusión, aunque es el mejor modelo de los evaluados, su capacidad de clasificación es limitada. Las variables `inherited_from_father` y `maternal_gene` no son suficientes para diferenciar correctamente las tres enfermedades.
+
+Aceptamos la hipótesis nula (H0), ya que el modelo presenta una capacidad de clasificación limitada (51,41 %) y no consigue identificar ningún caso de hemocromatosis.
+Por tanto, no encontramos evidencias suficientes para aceptar la hipótesis alternativa (H1).
 
 
 ```{r biblio, include=FALSE}
