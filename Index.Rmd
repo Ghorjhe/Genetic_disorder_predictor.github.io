@@ -293,13 +293,291 @@ test_chi2_sub
 
 
 
+##Enfermedades monogenicas
+
+### Planteamiento del problema e hipótesis
+
+El conjunto de datos contiene información de pacientes con diferentes tipos de trastornos genéticos. Para este análisis se han seleccionado los **18.962 registros** que presentan información válida en la variable `genetic_disorder`.
+
+A partir de esta variable se ha creado una clasificación binaria que diferencia entre **enfermedades monogénicas** (7.291 pacientes; 38,45 %) y **enfermedades no monogénicas** (11.671 pacientes; 61,55 %), incluyendo estas últimas los trastornos de herencia mitocondrial y multifactorial.
+
+El propósito es estudiar si las características genéticas, los antecedentes familiares y determinadas variables clínicas permiten diferenciar ambos grupos.
+
+En un primer análisis se han considerado variables relacionadas con la herencia materna y paterna (`genes_in_mothers_side`, `inherited_from_father`, `maternal_gene` y `paternal_gene`), además del género y los resultados de los análisis sanguíneos (`blood_test_result`).Considerando tambien que las monogenicas pueden tener asociacion con otras variables . También se pretende comprobar si las relaciones observadas tienen suficiente capacidad discriminatoria para construir un modelo predictivo.
+
+A partir de este planteamiento se establecen las siguientes hipótesis:
+
+**Hipótesis nula ($H_0$):** No existe una asociación estadísticamente significativa entre las variables explicativas seleccionadas y la clasificación de los pacientes en enfermedades monogénicas y no monogénicas.
+
+**Hipótesis alternativa ($H_1$):** Existe una asociación estadísticamente significativa entre al menos una de las variables explicativas seleccionadas y la clasificación de los pacientes según el tipo de herencia genética.
+
+###Modelo con variables significativas para enfermedades monogenicas y no monogenicas
+
+```{r gráfico TRASTORNOmonogenicos, echo=FALSE}
+#CLASIFICO LOS DATOS EDE FORMA BINARIA 
+datos_pulidos
+table(datos_pulidos$genetic_disorder, useNA = "ifany")
+
+
+
+datos_binarios <- datos_pulidos %>%
+  filter(!is.na(genetic_disorder)) %>%
+  mutate(
+    monogenica = ifelse(
+      genetic_disorder == "Single-gene inheritance diseases",
+      1, 0
+    ))
+# Tabla de frecuencias
+tabla_monogenica <- datos_binarios %>%
+  count(monogenica) %>%
+  mutate(
+    categoria = ifelse(monogenica == 1, "Monogénicas", "No monogénicas"),
+    porcentaje = round(n / sum(n) * 100, 2)
+  )
+
+knitr::kable(
+  tabla_monogenica %>% select(categoria, n, porcentaje),
+  col.names = c("Tipo de trastorno", "Número de pacientes", "Porcentaje (%)"),
+  align = "c",
+  caption = "Distribución de trastornos monogénicos y no monogénicos"
+)
+
+# Gráfico de barras
+ggplot(tabla_monogenica, aes(x = categoria, y = n, fill = categoria)) +
+  geom_col(width = 0.6) +
+  geom_text(aes(label = n), vjust = -0.5, fontface = "bold") +
+  labs(
+    title = "Número de pacientes según tipo de trastorno",
+    x = "Tipo de trastorno",
+    y = "Número de pacientes"
+  ) +
+  theme_minimal() +
+  theme(legend.position = "none")
 
 
 
 
 
+```
+
+```{r CREACIONDELMODELO , echo=FALSE}
+#División 80 % entrenamiento y 20 % prueba PARA CREAR EL MODELO
+set.seed(123)
+
+datos_binarios <- datos_binarios %>%
+  mutate(indice = row_number())
+
+train <- datos_binarios %>%
+  group_by(monogenica) %>%
+  slice_sample(prop = 0.8) %>%
+  ungroup()
+
+test <- anti_join(
+  datos_binarios,
+  train,
+  by = "indice"
+)
+#preparar los datos para la regresión logística
+datos_modelo <- datos_binarios %>%
+  select(
+    -genetic_disorder,
+    -disorder_subclass,
+    -indice
+  )
+train <- train %>%
+  mutate(
+    patient_age = replace_na(patient_age, median(patient_age, na.rm = TRUE)),
+    mothers_age = replace_na(mothers_age, median(mothers_age, na.rm = TRUE)),
+    fathers_age = replace_na(fathers_age, median(fathers_age, na.rm = TRUE)),
+    no_of_previous_abortion = replace_na(
+      no_of_previous_abortion,
+      median(no_of_previous_abortion, na.rm = TRUE)
+    ),
+    white_blood_cell_count_thousand_per_microliter =
+      replace_na(
+        white_blood_cell_count_thousand_per_microliter,
+        median(white_blood_cell_count_thousand_per_microliter, na.rm = TRUE)
+      )
+  )
+ #Para evitar perder muchos pacientes, vamos a sustituir los valores ausentes de las variables numéricas por su mediana.
+test <- test %>%
+  mutate(
+    patient_age = replace_na(patient_age, median(train$patient_age)),
+    mothers_age = replace_na(mothers_age, median(train$mothers_age)),
+    fathers_age = replace_na(fathers_age, median(train$fathers_age)),
+    no_of_previous_abortion = replace_na(no_of_previous_abortion, median(train$no_of_previous_abortion)),
+    white_blood_cell_count_thousand_per_microliter = replace_na(
+      white_blood_cell_count_thousand_per_microliter,
+      median(train$white_blood_cell_count_thousand_per_microliter)
+    ))
 
 
+
+# hay valores perdiodos
+
+
+train <- train %>%
+  select(-disorder_subclass)
+
+test <- test %>%
+  select(-disorder_subclass)
+
+modelo_logistico <- glm(
+  monogenica ~ patient_age +
+    genes_in_mothers_side +
+    inherited_from_father +
+    maternal_gene +
+    paternal_gene +
+    blood_cell_count_mc_l +
+    mothers_age +
+    fathers_age +
+    status +
+    respiratory_rate_breaths_min +
+    heart_rate_rates_min +
+    follow_up +
+    gender +
+    birth_asphyxia +
+    autopsy_shows_birth_defect_if_applicable +
+    place_of_birth +
+    folic_acid_details_peri_conceptional +
+    h_o_serious_maternal_illness +
+    h_o_radiation_exposure_x_ray +
+    h_o_substance_abuse +
+    assisted_conception_ivf_art +
+    history_of_anomalies_in_previous_pregnancies +
+    no_of_previous_abortion +
+    birth_defects +
+    white_blood_cell_count_thousand_per_microliter +
+    blood_test_result,
+  data = train,
+  family = binomial
+)
+ 
+
+```
+
+
+
+```{r grafico del modelo, echo=FALSE }
+# Extraer resultados del modelo
+resultados <- as.data.frame(summary(modelo_logistico)$coefficients)
+
+resultados$Variable <- rownames(resultados)
+
+# Seleccionar las 3 variables más significativas
+grafico_modelo <- resultados %>%
+  filter(!is.na(`Pr(>|z|)`), `Pr(>|z|)` < 0.05) %>%
+  arrange(`Pr(>|z|)`) %>%
+  slice_head(n = 3)
+
+# Representación gráfica
+ggplot(grafico_modelo,
+       aes(x = Estimate,
+           y = reorder(Variable, Estimate))) +
+  geom_col(fill = "steelblue", width = 0.7) +
+  geom_vline(xintercept = 0, linetype = "dashed", color = "red") +
+  labs(
+    title = "Tres variables más significativas del modelo",
+    x = "Coeficiente de regresión",
+    y = "Variable"
+  ) +
+  theme_minimal() +
+  theme(
+    plot.title = element_text(hjust = 0.5, face = "bold")
+  )
+
+# Predecir probabilidades en test
+probabilidades <- predict(
+  modelo_logistico,
+  newdata = test,
+  type = "response"
+)
+
+# Clasificar según un umbral de 0.5
+predicciones <- ifelse(probabilidades >= 0.5, 1, 0)
+
+# Matriz de confusión
+matriz <- table(
+  Real = test$monogenica,
+  Predicho = predicciones
+)
+
+
+
+
+```
+
+```{r graficosfiabilidadmodelo }
+library(ggplot2)
+
+# Convertir matriz en data frame
+datos_matriz <- as.data.frame(matriz)
+
+# Crear gráfico
+ggplot(datos_matriz, aes(x = Predicho, y = Real, fill = Freq)) +
+  geom_tile(color = "white") +
+  geom_text(aes(label = Freq), size = 6) +
+  scale_fill_gradient(low = "lightblue", high = "steelblue") +
+  labs(
+    title = "Matriz de confusión del modelo de regresión logística",
+    x = "Clasificación predicha",
+    y = "Clasificación real",
+    fill = "Frecuencia"
+  ) +
+  theme_minimal() +
+  theme(
+    plot.title = element_text(hjust = 0.5, face = "bold")
+  )
+library(pROC)
+
+# Calcular curva ROC
+curva_roc <- roc(
+  test$monogenica,
+  probabilidades
+)
+
+# Calcular AUC
+auc_modelo <- auc(curva_roc)
+
+auc_modelo
+
+# Representar curva ROC
+plot(
+  curva_roc,
+  main = "Curva ROC del modelo de regresión logística",
+  col = "blue"
+)
+```
+Interpretación de la matriz de confusión
+
+La matriz de confusión muestra que el modelo presenta una capacidad muy limitada para clasificar correctamente las enfermedades monogénicas. De los 1459 casos reales de esta categoría, únicamente identifica 4 correctamente, mientras que clasifica erróneamente los 1455 restantes como enfermedades no monogénicas.
+
+Por otro lado, el modelo identifica correctamente 2327 de los 2335 casos no monogénicos. Esto se refleja en una especificidad elevada (99,66 %), pero una sensibilidad extremadamente baja (0,27 %).
+
+La exactitud global es del 61,44 %, un resultado que debe interpretarse con cautela debido a que el modelo tiende a predecir la categoría no monogénica. Por tanto, aunque reconoce correctamente la mayoría de los casos no monogénicos, no presenta una capacidad predictiva adecuada para distinguir ambas categorías.
+
+ Interpretación de la curva ROC
+
+La curva ROC permite evaluar la capacidad del modelo de regresión logística para distinguir entre enfermedades monogénicas y no monogénicas para diferentes umbrales de clasificación.
+
+El área bajo la curva (AUC) obtenida es de **0,5349**, un valor muy próximo a 0,5, que representa una capacidad de clasificación equivalente al azar.
+
+Además, la curva ROC se mantiene próxima a la diagonal de referencia, lo que indica que el modelo presenta una capacidad discriminativa muy limitada.
+
+Por tanto, los resultados muestran que el modelo no consigue diferenciar adecuadamente entre ambas categorías de enfermedades. Esto coincide con lo observado en la matriz de confusión, donde la sensibilidad era extremadamente baja.
+
+En conclusión, el modelo presenta un rendimiento predictivo deficiente y no puede considerarse fiable para clasificar correctamente las enfermedades monogénicas y no monogénicas.
+
+#### Comparación y selección del modelo definitivo
+
+Durante el desarrollo del análisis se probaron diferentes modelos predictivos, incluyendo modelos de regresión logística y Random Forest, con el objetivo de encontrar el que ofreciera mejores resultados en la clasificación de enfermedades monogénicas y no monogénicas.
+
+Tras comparar los resultados obtenidos, se comprobó que ninguno de los modelos alternativos, incluido Random Forest, consiguió mejorar de forma significativa el rendimiento predictivo. Por este motivo, se decidió seleccionar el modelo de regresión logística como modelo definitivo, al ser la mejor alternativa de las evaluadas.
+
+No obstante, hay que destacar que el modelo seleccionado presenta ciertas limitaciones. Su área bajo la curva ROC (AUC) es de 0,5349, un valor muy próximo a 0,5, lo que indica una capacidad discriminativa reducida. Además, la matriz de confusión muestra una sensibilidad muy baja para identificar las enfermedades monogénicas.
+
+Por tanto, aunque este ha sido el mejor modelo obtenido entre los probados, sus resultados indican que los datos disponibles y las variables utilizadas no permiten conseguir una clasificación suficientemente precisa. Se considera, por ello, el modelo con mejor rendimiento relativo dentro de los evaluados, pero no un modelo predictivo fiable.
+###Modelo con variables significativas para enfermedades monogenicas(disorder_subclass)
 
 
 
