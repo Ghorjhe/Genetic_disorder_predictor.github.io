@@ -936,7 +936,7 @@ A partir de este planteamiento se establecen las siguientes hipótesis:
 
 ```{r gráfico TRASTORNOmonogenicos}
 #CLASIFICO LOS DATOS EDE FORMA BINARIA 
-datos_pulidos
+
 table(datos_pulidos$genetic_disorder, useNA = "ifany")
 
 
