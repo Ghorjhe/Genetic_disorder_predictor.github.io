@@ -916,6 +916,7 @@ Desde la genética molecular humana, las enfermedades mitocondriales presentan u
 </div>
 
 
+
 # Trastornos Multifactoriales
 
 ```{r multi_prep_completo, include=FALSE, cache=FALSE}
@@ -1338,7 +1339,7 @@ test_chi2_sub <- chisq.test(
 ::: {.box-bio}
 **Explicación Biológica y Clínica de los Trastornos Multifactoriales:**
 
-Desde el punto de vista de la genética médica, el comportamiento observado responde al **modelo poligénico de umbral**: a diferencia de las enfermedades monogénicas (donde basta la mutación de un único gen), los trastornos multifactoriales surgen cuando la suma de múltiples variantes genéticas de bajo impacto procedentes de ambas ramas parentales supera un umbral crítico de susceptibilidad. Esto explica el incremento de la prevalencia global conforme aumenta la carga hereditaria acumulada (de 0 a 4 factores positivos).
+Los resultados obtenidos tienen sentido desde el punto de vista médico, los trastornos multifactoriales surgen cuando la suma de múltiples variantes genéticas de bajo impacto procedentes de ambas ramas parentales supera un umbral crítico de susceptibilidad. Esto explica el incremento de la prevalencia global conforme aumenta la carga hereditaria acumulada.
 
 Dentro de este espectro, la distribución de las tres subclases depende de cuánto pesa la herencia familiar frente a las mutaciones somáticas o ambientales en cada patología:
 
@@ -1348,6 +1349,7 @@ Dentro de este espectro, la distribución de las tres subclases depende de cuán
 
 **Balance de hipótesis ($H_P$ y $H_{E3}$):** Se confirma parcialmente la hipótesis principal ($H_P$) y se valida $H_{E3}$: cada factor hereditario positivo incrementa las *odds* del trastorno multifactorial en un `r round(or2_multi, 1)` % (reduciendo sustancialmente el AIC del modelo GLM) y diferencia significativamente el perfil de subclases, aunque el desbalanceo muestral impide superar el umbral de decisión de 0,5 en fase presintomática.
 :::
+
 
 ```{r biblio, include=FALSE}
 paq_bib <- c("base", "dplyr", "tidyr", "ggplot2", "knitr", "broom", "scales")
