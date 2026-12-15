@@ -878,23 +878,39 @@ knitr::kable(
 
 # Bloque 4: Modelo Global (3 Familias y 9 Subclases) y Contraste de $H_{E4}$
 
-Para abordar simultáneamente la clasificación de las **3 familias** y de las **9 subclases**, se emplea un esquema ***One-vs-Rest*** basado en modelos logísticos binomiales: se ajusta un modelo `glm(..., family = "binomial")` por categoría sobre el 80 % de entrenamiento y se asigna a cada observación del 20 % de prueba la categoría con mayor probabilidad predicha.
+## Clasificador Global de 3 Familias y 9 Subclases
 
-A partir de las predicciones de 9 subclases se contrasta **$H_{E4}$** mediante una prueba $\chi^2$ de bondad de ajuste sobre los errores observados (intrafamiliares frente a interfamiliares), comparando frente a dos referencias de azar condicionadas a que exista error ($y \neq \hat{y}$): el azar derivado de las **prevalencias reales** ($p_{0,\text{sub}}$) y el azar condicionado a las **frecuencias marginales predichas** por el propio modelo ($p_{0,\text{marg}}$).
+Para evaluar la capacidad predictiva global (**$H_P$**) empleando únicamente modelos logísticos binomiales (`glm(..., family = "binomial")`), se combinan las probabilidades predichas asignando a cada paciente del conjunto de prueba (20 %) la categoría con mayor probabilidad estimada:
 
-```{r global_ovr_glm_y_he4, fig.width=9, fig.height=6.5}
-# 1. Clasificador Global de 3 Familias (3 GLMs binomiales One-vs-Rest en test 20 %)
-fams <- levels(tr_gd$genetic_disorder)
-probs_3fam <- sapply(fams, function(f) {
-  y_bin <- ifelse(tr_gd$genetic_disorder == f, 1, 0)
-  mod <- glm(y_bin ~ genes_in_mothers_side + inherited_from_father + maternal_gene + paternal_gene,
-             data = tr_gd, family = "binomial")
-  predict(mod, te_gd, type = "response")
-})
+* **Nivel de 3 familias:** se reutilizan directamente los tres modelos de 4 variables hereditarias ya ajustados sobre `tr_gd` en los Bloques 1, 2 y 3 (`m4_mito`, `m4_mono` y `mu4`) y se selecciona la familia de mayor probabilidad mediante `ifelse()` anidado.
+* **Nivel de 9 subclases:** sobre los pacientes con subclase confirmada (partición 80/20 `tr_9` / `te_9`), se ajusta un `glm` binomial por cada subclase usando los 4 indicadores hereditarios y se elige la categoría ganadora. A partir de esta predicción también se deriva la familia padre mediante el mapeo determinista 1 a 1.
 
-pred_3fam <- factor(fams[max.col(probs_3fam, ties.method = "first")], levels = fams)
-acc_3fam  <- mean(te_gd$genetic_disorder == pred_3fam)
-base_3fam <- max(table(te_gd$genetic_disorder)) / nrow(te_gd)
+```{r global_glm_3_y_9}
+# 1. Clasificador Global de 3 Familias reutilizando m4_mito, m4_mono y mu4 (con ifelse() anidado)
+p_mito  <- predict(m4_mito, te_gd, type = "response")
+p_mono  <- predict(m4_mono, te_gd, type = "response")
+p_multi <- predict(mu4, te_gd, type = "response")
+
+acortar_fam <- function(x) {
+  ifelse(x == "Mitochondrial genetic inheritance disorders", "Mitocondrial",
+  ifelse(x == "Single-gene inheritance diseases", "Monogénica", "Multifactorial"))
+}
+
+niveles_fam <- c("Mitocondrial", "Monogénica", "Multifactorial")
+
+fam_real_3 <- factor(acortar_fam(as.character(te_gd$genetic_disorder)), levels = niveles_fam)
+pred_3fam  <- factor(
+  ifelse(p_mito >= p_mono & p_mito >= p_multi, "Mitocondrial",
+  ifelse(p_mono >= p_multi, "Monogénica", "Multifactorial")),
+  levels = niveles_fam
+)
+
+acc_3fam  <- mean(fam_real_3 == pred_3fam)
+base_3fam <- max(table(fam_real_3)) / length(fam_real_3)
+
+mat_3fam <- table(Observado = fam_real_3, Predicho = pred_3fam)
+knitr::kable(as.data.frame.matrix(mat_3fam),
+             caption = "Matriz de confusión global de 3 familias en prueba (test 20 %).")
 
 # 2. Clasificador Global de 9 Subclases (9 GLMs binomiales One-vs-Rest en test 20 %)
 orden_9 <- c(
@@ -926,83 +942,119 @@ base_9sub <- max(table(te_9$disorder_subclass)) / nrow(te_9)
 
 # Derivación determinista de la familia padre desde la predicción de 9 subclases
 mapa_vec <- setNames(as.character(mapa_gd$genetic_disorder), as.character(mapa_gd$disorder_subclass))
-fam_real_9 <- unname(mapa_vec[as.character(te_9$disorder_subclass)])
-fam_pred_9 <- unname(mapa_vec[as.character(pred_9sub)])
+fam_real_9 <- factor(acortar_fam(unname(mapa_vec[as.character(te_9$disorder_subclass)])), levels = niveles_fam)
+fam_pred_9 <- factor(acortar_fam(unname(mapa_vec[as.character(pred_9sub)])), levels = niveles_fam)
 acc_3fam_deriv <- mean(fam_real_9 == fam_pred_9)
 
 knitr::kable(
   tibble(
-    Nivel = c("3 Familias (GLM One-vs-Rest)", "3 Familias (derivado de 9 subclases)", "9 Subclases (GLM One-vs-Rest)"),
+    Nivel = c("3 Familias (3 GLMs con ifelse)", "3 Familias (derivado de 9 subclases)", "9 Subclases (9 GLMs binomiales)"),
     Baseline = scales::percent(round(c(base_3fam, max(table(fam_real_9)) / length(fam_real_9), base_9sub), 4)),
     Precision_GLM = scales::percent(round(c(acc_3fam, acc_3fam_deriv, acc_9sub), 4))
   ),
-  col.names = c("Nivel predictivo (test 20 %)", "Precisión Baseline", "Precisión GLM One-vs-Rest"),
+  col.names = c("Nivel predictivo (test 20 %)", "Precisión Baseline", "Precisión GLM"),
   caption = "Rendimiento global en validación independiente (80/20)."
 )
 
-# 3. Contraste Chi-cuadrado de bondad de ajuste para H_E4
-es_err  <- as.character(pred_9sub) != as.character(te_9$disorder_subclass)
-n_err   <- sum(es_err)
-n_intra <- sum(es_err & (fam_real_9 == fam_pred_9))
-n_inter <- n_err - n_intra
+# Matriz de confusión 9x9 en tabla
+mat_9 <- table(Observado = te_9$disorder_subclass, Predicho = pred_9sub)
+knitr::kable(as.data.frame.matrix(mat_9),
+             caption = "Matriz de confusión global 9×9 en prueba (test 20 %).")
+
+# Visualización de predicciones por subclase real (barras al 100 %)
+res_9 <- tibble(
+  sub_real = te_9$disorder_subclass,
+  sub_pred = pred_9sub,
+  fam_real = fam_real_9,
+  fam_pred = fam_pred_9
+)
+
+res_9 %>%
+  ggplot(aes(x = sub_real, fill = fam_pred)) +
+  geom_bar(position = "fill") +
+  labs(
+    title = "Familia predicha según la subclase real (test 20 %)",
+    x = "",
+    y = "Porcentaje (%)",
+    fill = "Familia predicha"
+  ) +
+  theme_minimal(base_size = 11) +
+  theme(axis.text.x = element_text(angle = 30, hjust = 1))
+```
+
+## Contraste de $H_{E4}$: Estructura de los Errores ($\chi^2$ de Independencia)
+
+Para contrastar **$H_{E4}$**, se filtran exclusivamente las observaciones mal clasificadas en el modelo de 9 subclases (`sub_real != sub_pred`) y se aplica una **prueba $\chi^2$ de independencia de dos variables** entre la **familia real** y la **familia predicha**:
+
+* **$H_0$:** En los casos mal clasificados, la familia predicha es independiente de la familia real (la proporción de errores intrafamiliares no supera la esperable a partir de las frecuencias marginales del propio modelo).
+* **$H_1$:** Existe asociación entre la familia real y la familia predicha en los errores, concentrándose los fallos dentro de la misma familia por encima de lo esperado bajo independencia.
+
+```{r contraste_he4_chi2}
+errores <- res_9 %>%
+  filter(as.character(sub_real) != as.character(sub_pred)) %>%
+  mutate(
+    fam_real = droplevels(fam_real),
+    fam_pred = droplevels(fam_pred)
+  )
+
+# Tabla de contingencia Familia real vs. Familia predicha en los errores
+tab_err_fam <- table(Observado = errores$fam_real, Predicho = errores$fam_pred)
+knitr::kable(as.data.frame.matrix(tab_err_fam),
+             caption = "Errores del clasificador de 9 subclases: familia real frente a familia predicha.")
+
+# Gráfico de barras al 100 % de los errores
+errores %>%
+  ggplot(aes(x = fam_real, fill = fam_pred)) +
+  geom_bar(position = "fill") +
+  labs(
+    title = "Distribución de la familia predicha en los casos erróneos (H_E4)",
+    x = "Familia real",
+    y = "Porcentaje (%)",
+    fill = "Familia predicha"
+  ) +
+  theme_minimal(base_size = 12)
+
+# Prueba Chi-cuadrado de independencia (2 variables) y comparación observado vs. esperado intrafamiliar
+n_err <- nrow(errores)
+fams_comunes <- intersect(rownames(tab_err_fam), colnames(tab_err_fam))
+n_intra <- sum(sapply(fams_comunes, function(f) tab_err_fam[f, f]))
 obs_intra <- n_intra / n_err
 
-# Azar 1: según prevalencias reales de las 9 subclases (dado error)
-p_r <- prop.table(table(te_9$disorder_subclass))
-p_same_sub <- sum(p_r^2)
-p_same_fam <- sum(outer(orden_9, orden_9, Vectorize(function(a, b) {
-  if (mapa_vec[a] == mapa_vec[b]) p_r[a] * p_r[b] else 0
-})))
-p0_sub <- as.numeric((p_same_fam - p_same_sub) / (1 - p_same_sub))
+if (nrow(tab_err_fam) >= 2 && ncol(tab_err_fam) >= 2) {
+  chi_he4 <- suppressWarnings(chisq.test(tab_err_fam))
+  chi_he4
+  esp_intra <- sum(sapply(fams_comunes, function(f) chi_he4$expected[f, f]))
+  esp_intra_pct <- esp_intra / n_err
+  he4_stat_txt <- as.character(round(unname(chi_he4$statistic), 2))
+  he4_pval_txt <- format.pval(chi_he4$p.value, digits = 3, eps = 1e-4)
+  he4_confirma <- (obs_intra > esp_intra_pct) && (chi_he4$p.value < 0.05)
+} else {
+  esp_intra <- sum(sapply(fams_comunes, function(f) sum(tab_err_fam[f, ]) * sum(tab_err_fam[, f]) / n_err))
+  esp_intra_pct <- esp_intra / n_err
+  he4_stat_txt <- "NA"
+  he4_pval_txt <- "Una sola familia predicha"
+  he4_confirma <- FALSE
+}
 
-# Azar 2: condicionado a las frecuencias marginales predichas por el modelo (dado error)
-p_p <- prop.table(table(pred_9sub))
-p_m_sub <- sum(p_r * p_p[orden_9])
-p_m_fam <- sum(outer(orden_9, orden_9, Vectorize(function(a, b) {
-  if (mapa_vec[a] == mapa_vec[b]) p_r[a] * p_p[b] else 0
-})))
-p0_marg <- as.numeric((p_m_fam - p_m_sub) / (1 - p_m_sub))
-
-chi_he4_sub  <- chisq.test(c(n_intra, n_inter), p = c(p0_sub, 1 - p0_sub))
-chi_he4_marg <- chisq.test(c(n_intra, n_inter), p = c(p0_marg, 1 - p0_marg))
+he4_comparacion <- ifelse(obs_intra > esp_intra_pct, "supera", "no supera")
+he4_veredicto <- ifelse(he4_confirma,
+                        "Confirmada (asociación intrafamiliar en los errores)",
+                        "Refutada (sesgo hacia las clases mayoritarias)")
 
 knitr::kable(
   tibble(
-    Referencia = c("Azar por prevalencias reales (p0)", "Azar marginal del propio modelo (p0)"),
-    Observado = scales::percent(round(c(obs_intra, obs_intra), 3)),
-    Esperado_p0 = scales::percent(round(c(p0_sub, p0_marg), 3)),
-    X_squared = round(c(unname(chi_he4_sub$statistic), unname(chi_he4_marg$statistic)), 2),
-    p_value = format.pval(c(chi_he4_sub$p.value, chi_he4_marg$p.value), digits = 3, eps = 1e-4),
-    Sentido = c(
-      ifelse(obs_intra > p0_sub, "Por encima del azar simple", "Por debajo"),
-      ifelse(obs_intra > p0_marg, "Por encima del azar marginal", "Por debajo (efecto del sesgo mayoritario)")
-    )
+    Errores_totales = n_err,
+    Intrafamiliares_obs = scales::percent(round(obs_intra, 3)),
+    Esperado_independencia = scales::percent(round(esp_intra_pct, 3)),
+    X_squared = he4_stat_txt,
+    p_value = he4_pval_txt
   ),
-  col.names = c("Nulo de contraste (H_E4)", "Errores intrafamiliares", "Azar esperado", "X-squared", "p-value", "Lectura"),
-  caption = "Contraste Chi-cuadrado de bondad de ajuste para H_E4."
+  col.names = c("Errores totales", "Intrafamiliares observados", "Esperado bajo independencia", "X-squared", "p-value"),
+  caption = "Resumen del contraste Chi-cuadrado de independencia para H_E4."
 )
-
-# Matriz de confusión 9x9 agrupada por familia
-mat_9 <- table(Observado = te_9$disorder_subclass, Predicho = pred_9sub)
-df_mat_9 <- as.data.frame(mat_9)
-
-ggplot(df_mat_9, aes(x = Predicho, y = factor(Observado, levels = rev(orden_9)), fill = Freq)) +
-  geom_tile(color = "white") +
-  geom_text(aes(label = ifelse(Freq > 0, Freq, "")), size = 3.2, fontface = "bold") +
-  geom_vline(xintercept = c(3.5, 6.5), linetype = "dashed", color = "red", linewidth = 0.9) +
-  geom_hline(yintercept = c(3.5, 6.5), linetype = "dashed", color = "red", linewidth = 0.9) +
-  labs(
-    title = "Matriz de Confusión Global 9×9 (GLM One-vs-Rest, Test 20 %) Agrupada por Familia",
-    subtitle = paste0("Errores intrafamiliares: ", scales::percent(round(obs_intra, 3)),
-                      " | Azar prevalencias: ", scales::percent(round(p0_sub, 3)),
-                      " | Azar marginal modelo: ", scales::percent(round(p0_marg, 3))),
-    x = "Subclase predicha (Mitocondrial | Monogénica | Multifactorial)",
-    y = "Subclase real",
-    fill = "Casos"
-  ) +
-  theme_minimal(base_size = 10.5) +
-  theme(axis.text.x = element_text(angle = 30, hjust = 1))
 ```
+
+Al evaluar los **`r format(n_err, big.mark = ".")` errores** del clasificador de 9 subclases, la proporción de fallos intrafamiliares observada (**`r scales::percent(round(obs_intra, 3))`**) **`r he4_comparacion`** la esperada bajo independencia a partir de las frecuencias marginales predichas por el propio modelo (**`r scales::percent(round(esp_intra_pct, 3))`**; $\chi^2 = `r he4_stat_txt`$, $p = `r he4_pval_txt`$). Como el propio test $\chi^2$ de dos variables incorpora las marginales de predicción en sus frecuencias esperadas, queda patente que la concentración de errores en la familia mitocondrial obedece al sesgo hacia las subclases mayoritarias y no a una verdadera estructura jerárquica aprendida por el modelo.
 
 # Síntesis Final y Balance de Hipótesis
 
@@ -1012,7 +1064,7 @@ ggplot(df_mat_9, aes(x = Predicho, y = factor(Observado, levels = rev(orden_9)),
 | **$H_{E1}$ (Mitocondriales)** | Entre familias, tanto `genes_in_mothers_side` como `maternal_gene` muestran OR < 1 (efecto mínimo, $\approx 2$ pp), `carga_genetica` es menor en mitocondriales y la precisión (`r scales::percent(round(e4_mi$acc, 3))`) iguala al *baseline* (utilidad predictiva nula). Dentro de la familia sí discrimina *LHON*, pero con igual peso paterno y materno. | **Refutada a nivel familiar (efecto mínimo) / artefacto sintético intrafamiliar** |
 | **$H_{E2}$ (Monogénicas)** | Ninguna variable clínica ni hematológica resulta significativa. Intrafamiliarmente, los 4 predictores hereditarios logran `r scales::percent(round(ec4$acc, 3))` de precisión en *Cystic fibrosis* con umbral `0,5`. | **Parcialmente confirmada (solo herencia, sin clínica)** |
 | **$H_{E3}$ (Multifactoriales)** | Cada factor genético adicional aumenta los *odds* en un **+`r or_carga_pct` %** (prevalencia `r tabla_carga_m$Prevalencia[1]` $\to$ `r tabla_carga_m$Prevalencia[5]`) y separa de forma opuesta *Alzheimer's* (+`r pct_alzh` %) y *Cancer* (`r pct_canc` %). | **Confirmada** |
-| **$H_{E4}$ (Errores intrafamiliares)** | El `r scales::percent(round(obs_intra, 3))` observado supera el azar simple (`r scales::percent(round(p0_sub, 3))`), pero queda **por debajo** del azar condicionado a las marginales del propio modelo (`r scales::percent(round(p0_marg, 3))`). | **Refutada (sesgo hacia la familia mayoritaria)** |
+| **$H_{E4}$ (Errores intrafamiliares)** | En los errores de 9 subclases, el `r scales::percent(round(obs_intra, 3))` intrafamiliar observado `r he4_comparacion` el `r scales::percent(round(esp_intra_pct, 3))` esperado bajo independencia en `chisq.test()` ($p = `r he4_pval_txt`$). | **`r he4_veredicto`** |
 
 > **Conclusión global:** El análisis sistemático mediante pruebas de independencia (`chisq.test`, `t.test`), regresión lineal simple (`lm`) y modelos lineales generalizados binomiales (`glm`) demuestra que, sobre las **26 variables explicativas** conservadas sin síntomas anonimizados, únicamente los **4 indicadores de herencia familiar** contienen señal discriminante consistente. Las **22 variables clínicas, hematológicas y prenatales restantes** carecen de efecto práctico relevante —hecho corroborado por la ausencia de correlación entre edades parentales (`lm(fathers_age ~ mothers_age)`, $R^2 \approx 0$)— lo que fija un techo predictivo bajo a nivel global y evidencia el carácter parcialmente sintético de la cohorte.
 
