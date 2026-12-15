@@ -1320,11 +1320,6 @@ kable(
 ```{r multi_prep_completo, include=FALSE, cache=FALSE}
 # ==============================================================================
 # PASO 1: Recuperar "genetic_disorder" a partir de la subclase (disorder_subclass)
-# ------------------------------------------------------------------------------
-# Algunos pacientes tienen disorder_subclass (ej. "Diabetes") pero no tienen
-# genetic_disorder registrado. Como esa relación subclase -> familia genética
-# ya es conocida en el resto de filas, la usamos para "rellenar" esos casos
-# antes de filtrar y quedarnos con el resto de la cohorte.
 # ==============================================================================
 mapa_gd_multi <- datos_pulidos %>%
   filter(!is.na(genetic_disorder), !is.na(disorder_subclass)) %>%
@@ -1337,18 +1332,6 @@ n_rec_multi <- sum(
 
 # ==============================================================================
 # PASO 2: Construir la cohorte de trabajo "datos_multi"
-# ------------------------------------------------------------------------------
-# - Rellenamos genetic_disorder con el mapa del paso 1 y descartamos lo que
-#   siga sin diagnóstico.
-# - Convertimos a factor los 4 indicadores hereditarios y les aplicamos
-#   droplevels(): esto elimina niveles SIN observaciones (p. ej. "Unknown" con
-#   0 casos en genes_in_mothers_side y paternal_gene). Si no se eliminan,
-#   table() genera una fila en blanco y chisq.test() calcula un p-valor NA
-#   para esa variable -> es justo lo que hacía que estas dos variables
-#   "desaparecieran" del cribado, pese a tener relación real con el trastorno.
-# - Creamos "multi" (1 = Multifactorial) y su etiqueta en texto, y la
-#   "carga_genetica": nº de antecedentes hereditarios positivos (0 a 4),
-#   sumando los 4 indicadores maternos/paternos.
 # ==============================================================================
 datos_multi <- datos_pulidos %>%
   left_join(
@@ -1378,11 +1361,7 @@ n_multi_total <- sum(datos_multi$multi == 1)
 baseline_multi <- mean(datos_multi$multi == 1)
 
 # ==============================================================================
-# PASO 3: Cribado de variables categóricas (Chi² de independencia + V de Cramér)
-# ------------------------------------------------------------------------------
-# Comparamos cada variable categórica frente a multi_etiqueta. table() ya
-# ignora los NA por defecto, y gracias al droplevels() del paso 2 ya no
-# arrastra niveles fantasma sin observaciones (la causa del bug anterior).
+# PASO 3: Cribado de variables categóricas (Chi² de independencia)
 # ==============================================================================
 vars_cat_multi <- datos_multi %>%
   select(where(is.factor), -any_of(c("genetic_disorder", "disorder_subclass", "multi_etiqueta"))) %>%
@@ -1395,30 +1374,7 @@ res_chi_multi <- lapply(vars_cat_multi, function(v) {
     variable = v,
     chi2 = round(unname(test$statistic), 2),
     df = as.integer(unname(test$parameter)),
-    p_value = test$p.value,
-    cramer_v = round(calc_cramer_v(tab, test$statistic), 4)
-  )
-}) %>%
-  bind_rows() %>%
-  arrange(p_value)
-
-# ==============================================================================
-# PASO 4: Cribado de variables numéricas (t de Welch)
-# ==============================================================================
-vars_num_multi <- c(
-  "patient_age", "blood_cell_count_mc_l", "mothers_age",
-  "fathers_age", "no_of_previous_abortion",
-  "white_blood_cell_count_thousand_per_microliter"
-)
-
-res_ttest_multi <- lapply(vars_num_multi, function(v) {
-  tt <- t.test(datos_multi[[v]] ~ datos_multi$multi_etiqueta)
-  tibble(
-    variable = v,
-    media_no_multi = round(unname(tt$estimate[1]), 3),
-    media_multi = round(unname(tt$estimate[2]), 3),
-    t_stat = round(unname(tt$statistic), 3),
-    p_value = tt$p.value
+    p_value = test$p.value
   )
 }) %>%
   bind_rows() %>%
@@ -1427,109 +1383,21 @@ res_ttest_multi <- lapply(vars_num_multi, function(v) {
 
 Tras recuperar los **`r format(n_rec_multi, big.mark = ".")` registros** multifactoriales que carecían de etiqueta en `genetic_disorder` pero disponían de subclase confirmada, la cohorte consolidada alcanza **`r format(n_total_multi_cohorte, big.mark = ".")` pacientes**, de los cuales **`r format(n_multi_total, big.mark = ".")` (`r percent(baseline_multi, accuracy = 0.01)`)** corresponden a trastornos multifactoriales. Constituyen así la familia minoritaria frente a los grupos mitocondrial y monogénico.
 
-## Cribado Exploratorio: Variables Clínicas y Hereditarias {.tabset .tabset-pills}
+## Cribado Exploratorio: Variables Asociadas ($\chi^2$)
 
-Para verificar si los biomarcadores clínicos o los antecedentes familiares aislados distinguen a los pacientes multifactoriales del resto de familias genéticas, se aplicaron pruebas de independencia ($\chi^2$ con V de Cramér) y contrastes de medias ($t$ de Welch):
-
-### Variables Categóricas ($\chi^2$ + V de Cramér)
+Para identificar qué variables categóricas o antecedentes familiares distinguen a los pacientes multifactoriales del resto de familias genéticas, se aplicó la prueba de independencia $\chi^2$:
 
 ```{r multi_cat_tabla, cache=FALSE}
 # Tabla: top 10 variables categóricas más asociadas a multi_etiqueta
-# (res_chi_multi ya viene calculado y corregido desde el bloque de preparación)
 res_chi_multi %>%
   slice_head(n = 10) %>%
   mutate(p_value = format.pval(p_value, digits = 3, eps = 1e-4)) %>%
   kable(
-    col.names = c("Variable categórica", "Chi²", "gl", "p-valor", "V de Cramér"),
-    align = c("l", "c", "c", "c", "c"),
-    caption = "Top 10 variables categóricas en la prueba de independencia (Multifactorial vs. No Multifactorial)."
+    col.names = c("Variable categórica", "Chi²", "gl", "p-valor"),
+    align = c("l", "c", "c", "c"),
+    caption = "Top 10 variables categóricas más asociadas en la prueba Chi² (Multifactorial)."
   )
-
-# Gráfico: perfil (Yes/No/Unknown) de los 4 indicadores hereditarios por grupo
-etiquetas_herencia <- c(
-  genes_in_mothers_side = "Genes en rama materna",
-  maternal_gene         = "Gen materno en paciente",
-  inherited_from_father = "Heredado del padre",
-  paternal_gene         = "Gen paterno en paciente"
-)
-
-p_cat_multi <- datos_multi %>%
-  select(multi_etiqueta, all_of(names(etiquetas_herencia))) %>%
-  mutate(across(all_of(names(etiquetas_herencia)), as.character)) %>%
-  pivot_longer(-multi_etiqueta, names_to = "variable", values_to = "valor") %>%
-  count(multi_etiqueta, variable, valor) %>%
-  group_by(multi_etiqueta, variable) %>%
-  mutate(pct = n / sum(n)) %>%
-  ungroup() %>%
-  mutate(variable_lbl = etiquetas_herencia[variable]) %>%
-  ggplot(aes(x = multi_etiqueta, y = pct, fill = valor)) +
-  geom_col(width = 0.62, alpha = 0.92) +
-  geom_text(
-    aes(label = ifelse(pct >= 0.08, percent(pct, accuracy = 0.1), "")),
-    position = position_stack(vjust = 0.5),
-    color = "white", fontface = "bold", size = 3.2
-  ) +
-  facet_wrap(~ variable_lbl, ncol = 2) +
-  scale_y_continuous(labels = percent) +
-  scale_fill_manual(values = c("Yes" = "#2c7bb6", "No" = "#e74c3c", "Unknown" = "#95a5a6")) +
-  labs(
-    title = "Perfil de los cuatro indicadores hereditarios: Multifactorial vs. Resto",
-    subtitle = "Mayor proporción de antecedentes positivos ('Yes') en el grupo multifactorial",
-    x = NULL,
-    y = "Proporción de pacientes (%)",
-    fill = "Registro"
-  ) +
-  theme_minimal(base_size = 11.5) +
-  theme(strip.text = element_text(face = "bold", size = 10.5), legend.position = "bottom")
-
-print(p_cat_multi)
 ```
-
-### Variables Numéricas (*t-test* de Welch)
-
-```{r multi_num_tabla}
-# Tabla: contraste de medias por variable numérica
-res_ttest_multi %>%
-  mutate(p_value = round(p_value, 4)) %>%
-  kable(
-    col.names = c("Variable numérica", "Media No Multifactorial", "Media Multifactorial",
-                  "Estadístico t", "p-valor"),
-    align = c("l", "c", "c", "c", "c"),
-    caption = "Contraste de medias (t de Welch) para variables numéricas."
-  )
-
-# Gráfico violín + boxplot de los biomarcadores más relevantes, para comprobar
-# visualmente el solapamiento entre grupos
-etiquetas_num <- c(
-  blood_cell_count_mc_l = "Eritrocitos (mcL)",
-  white_blood_cell_count_thousand_per_microliter = "Leucocitos (miles/µL)",
-  patient_age = "Edad del paciente (años)",
-  fathers_age = "Edad paterna (años)"
-)
-
-p_num_multi <- datos_multi %>%
-  select(multi_etiqueta, all_of(names(etiquetas_num))) %>%
-  pivot_longer(-multi_etiqueta, names_to = "variable", values_to = "valor") %>%
-  filter(!is.na(valor)) %>%
-  mutate(variable_lbl = etiquetas_num[variable]) %>%
-  ggplot(aes(x = multi_etiqueta, y = valor, fill = multi_etiqueta)) +
-  geom_violin(alpha = 0.25, color = NA) +
-  geom_boxplot(width = 0.28, alpha = 0.85, outlier.alpha = 0.15, show.legend = FALSE) +
-  facet_wrap(~ variable_lbl, scales = "free_y", ncol = 2) +
-  scale_fill_manual(values = c("No Multifactorial" = "#95a5a6", "Multifactorial" = "#2c7bb6")) +
-  labs(
-    title = "Distribución de biomarcadores hematológicos y demográficos",
-    subtitle = "Solapamiento completo entre grupos (p > 0,05)",
-    x = NULL,
-    y = "Valor observado"
-  ) +
-  theme_minimal(base_size = 11.5) +
-  theme(legend.position = "none", strip.text = element_text(face = "bold", size = 10.5))
-
-print(p_num_multi)
-```
-
-**Lectura del cribado:** Ninguna de las 6 variables numéricas presenta diferencias significativas ($p > 0,05$), confirmando que la edad y los recuentos hematológicos no separan este grupo. En cambio, entre las categóricas destacan los **indicadores de herencia familiar** (`inherited_from_father`, `maternal_gene`, `genes_in_mothers_side` y `paternal_gene`) con los mayores valores de V de Cramér, mientras que parámetros clínicos como `blood_test_result` muestran un tamaño del efecto despreciable ($V = 0,0235$), lo que justifica evaluar el efecto conjunto de la herencia mediante la **carga hereditaria acumulada (0–4)**.
 
 ## Efecto Poligénico Inter-familiar (Carga Genética 0–4)
 
@@ -1730,12 +1598,11 @@ test_chi2_sub <- chisq.test(
 
 **Interpretación:** El análisis dentro del grupo multifactorial revela un comportamiento inverso entre *Cancer* y *Alzheimer's* según la acumulación de antecedentes hereditarios: cuando no existe ningún factor genético positivo (`carga_genetica = 0`), *Cancer* representa el `r tabla_sub_multi$porcentaje[tabla_sub_multi$carga_genetica == 0 & tabla_sub_multi$disorder_subclass == "Cancer"]` % de los casos frente a un `r ifelse(any(tabla_sub_multi$carga_genetica == 0 & tabla_sub_multi$disorder_subclass == "Alzheimer's"), tabla_sub_multi$porcentaje[tabla_sub_multi$carga_genetica == 0 & tabla_sub_multi$disorder_subclass == "Alzheimer's"], 0)` % de *Alzheimer's*; por el contrario, con los cuatro factores positivos (`carga_genetica = 4`), *Cancer* desaparece (`0` %) mientras *Alzheimer's* alcanza su máximo peso relativo (`r tabla_sub_multi$porcentaje[tabla_sub_multi$carga_genetica == 4 & tabla_sub_multi$disorder_subclass == "Alzheimer's"]` %), manteniéndose *Diabetes* como subclase mayoritaria en todos los niveles. Dado que el test $\chi^2$ (`r round(test_chi2_sub$statistic, 2)`) arroja un p-valor asociado `r ifelse(test_chi2_sub$p.value < 0.05, "menor a 0.05 (p < 0.001), se rechaza la hipótesis nula de independencia y se demuestra estadísticamente que la carga genética discrimina el perfil de subclase en fase presintomática.", "mayor o igual a 0.05, no se rechaza la hipótesis nula.")`
 
-<!-- Utilizamos la función ::: {.box-bio} (...) ::: Para resaltar la explicación biológica de nuestros resultados, con un color llamativo -->
 
 ::: {.box-bio}
 **Explicación Biológica y Clínica de los Trastornos Multifactoriales:**
 
-Desde el punto de vista de la genética médica, el comportamiento observado responde al **modelo poligénico de umbral**: a diferencia de las enfermedades monogénicas (donde basta la mutación de un único gen), los trastornos multifactoriales surgen cuando la suma de múltiples variantes genéticas de bajo impacto procedentes de ambas ramas parentales supera un umbral crítico de susceptibilidad. Esto explica el incremento de la prevalencia global conforme aumenta la carga hereditaria acumulada (de 0 a 4 factores positivos).
+Los resultados obtenidos tienen sentido desde el punto de vista médico, los trastornos multifactoriales surgen cuando la suma de múltiples variantes genéticas de bajo impacto procedentes de ambas ramas parentales supera un umbral crítico de susceptibilidad. Esto explica el incremento de la prevalencia global conforme aumenta la carga hereditaria acumulada.
 
 Dentro de este espectro, la distribución de las tres subclases depende de cuánto pesa la herencia familiar frente a las mutaciones somáticas o ambientales en cada patología:
 
@@ -1743,7 +1610,6 @@ Dentro de este espectro, la distribución de las tres subclases depende de cuán
 - **Alzheimer (concentrado en cargas 2, 3 y 4):** Presenta un **fuerte componente de agregación familiar poligénica**; requiere la concurrencia de varios alelos de susceptibilidad procedentes de madre y padre, motivo por el cual no aparecen casos sin antecedentes y su peso relativo crece conforme se acumulan factores.
 - **Diabetes (mayoritaria en todos los niveles):** Constituye la patología compleja más prevalente de las tres y posee una **base poligénica ampliamente extendida**, dominando en todos los estratos de carga (80–94 %).
 
-**Balance de hipótesis ($H_P$ y $H_{E3}$):** Se confirma parcialmente la hipótesis principal ($H_P$) y se valida $H_{E3}$: cada factor hereditario positivo incrementa las *odds* del trastorno multifactorial en un `r round(or2_multi, 1)` % (reduciendo sustancialmente el AIC del modelo GLM) y diferencia significativamente el perfil de subclases, aunque el desbalanceo muestral impide superar el umbral de decisión de 0,5 en fase presintomática.
 :::
 
 
