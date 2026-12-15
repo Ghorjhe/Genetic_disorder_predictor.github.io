@@ -15,29 +15,6 @@ output:
     number_sections: true
 ---
 
-<style>
-body { font-size: 15px; line-height: 1.65; color: #2c3e50; }
-h1, h2, h3 { font-weight: 600; color: #1a252f; }
-h1 { border-bottom: 2px solid #18bc9c; padding-bottom: 6px; margin-top: 36px; }
-.box-bio {
-  background-color: #f4fbf9;
-  border-left: 5px solid #18bc9c;
-  padding: 14px 18px;
-  margin: 18px 0;
-  border-radius: 0 6px 6px 0;
-}
-.box-method {
-  background-color: #f4f7fb;
-  border-left: 5px solid #2c3e50;
-  padding: 14px 18px;
-  margin: 18px 0;
-  border-radius: 0 6px 6px 0;
-  font-size: 14px;
-}
-.table { font-size: 14px; }
-.table thead th { background-color: #2c3e50; color: #ffffff; }
-</style>
-
 ```{r setup, include=FALSE}
 knitr::opts_chunk$set(
   echo = TRUE,
@@ -197,9 +174,7 @@ tabla_cohorte <- as.data.frame(table(gd_pr$genetic_disorder)) %>%
 knitr::kable(tabla_cohorte, caption = "Distribución de las 3 familias genéticas en la cohorte consolidada (N = 20.745).")
 ```
 
-<div class="box-method">
-<strong>Criterios de preprocesamiento:</strong> (1) Se reconstruyeron de forma determinista las <strong>`r format(n_rec, big.mark = ".")`</strong> etiquetas ausentes de <code>genetic_disorder</code> a partir de <code>disorder_subclass</code> aprovechando la correspondencia unívoca 1 a 1 entre subclase y familia (sin utilizar nunca la subclase como predictor). (2) Se aplicó <code>droplevels()</code> para depurar niveles de factor vacíos (como <code>"Unknown"</code> sin observaciones en <code>genes_in_mothers_side</code> y <code>paternal_gene</code>) que producirían indeterminaciones en <code>chisq.test()</code>. (3) Para cada familia se reordenó la referencia con <code>relevel()</code> de modo que los modelos logísticos estimen directamente la probabilidad de presencia del trastorno.
-</div>
+> **Criterios de preprocesamiento:** (1) Se reconstruyeron de forma determinista las **`r format(n_rec, big.mark = ".")`** etiquetas ausentes de `genetic_disorder` a partir de `disorder_subclass` aprovechando la correspondencia unívoca 1 a 1 entre subclase y familia (sin utilizar nunca la subclase como predictor). (2) Se aplicó `droplevels()` para depurar niveles de factor vacíos (como `"Unknown"` sin observaciones en `genes_in_mothers_side` y `paternal_gene`) que producirían indeterminaciones en `chisq.test()`. (3) Para cada familia se reordenó la referencia con `relevel()` de modo que los modelos logísticos estimen directamente la probabilidad de presencia del trastorno.
 
 ## Hipótesis del Estudio
 
@@ -580,13 +555,9 @@ ev_lhon_prev <- eval_glm(mod_lhon, te_mi_sub, "es_lhon", "LHON", "Otra_Mitocondr
                          umbral = mean(tr_mi_sub$es_lhon == "LHON"))
 ```
 
-<div class="box-method">
-<strong>Efecto del umbral de decisión en clases minoritarias:</strong> Con el umbral estándar <code>0,5</code>, la probabilidad máxima estimada para <em>LHON</em> es <code>`r round(ev_lhon_05$max_p, 3)`</code>, por lo que el clasificador no predice ningún caso positivo (precisión aparente = <code>`r scales::percent(round(ev_lhon_05$acc, 3))`</code>, sensibilidad = 0 %). Al situar el umbral en la prevalencia de entrenamiento (<code>`r scales::percent(round(mean(tr_mi_sub$es_lhon == "LHON"), 3))`</code>), el modelo identifica <strong>`r ev_lhon_prev$matriz["LHON", "LHON"]` de los `r sum(ev_lhon_prev$matriz["LHON", ])` casos reales de LHON</strong> (`r scales::percent(round(ev_lhon_prev$matriz["LHON", "LHON"] / sum(ev_lhon_prev$matriz["LHON", ]), 3))` de sensibilidad).
-</div>
+> **Efecto del umbral de decisión en clases minoritarias:** Con el umbral estándar `0,5`, la probabilidad máxima estimada para *LHON* es `r round(ev_lhon_05$max_p, 3)`, por lo que el clasificador no predice ningún caso positivo (precisión aparente = `r scales::percent(round(ev_lhon_05$acc, 3))`, sensibilidad = 0 %). Al situar el umbral en la prevalencia de entrenamiento (`r scales::percent(round(mean(tr_mi_sub$es_lhon == "LHON"), 3))`), el modelo identifica **`r ev_lhon_prev$matriz["LHON", "LHON"]` de los `r sum(ev_lhon_prev$matriz["LHON", ])` casos reales de LHON** (`r scales::percent(round(ev_lhon_prev$matriz["LHON", "LHON"] / sum(ev_lhon_prev$matriz["LHON", ]), 3))` de sensibilidad).
 
-<div class="box-bio">
-<strong>Lectura biológica (Mitocondriales):</strong> Dentro de la familia mitocondrial la señal hereditaria es marcada: <code>genes_in_mothers_sideYes</code> incrementa los <em>odds</em> de <em>LHON</em> en un <strong>+`r or_lhon$Cambio_pct[or_lhon$term == "genes_in_mothers_sideYes"]` %</strong> ($\text{OR} = `r or_lhon$OR[or_lhon$term == "genes_in_mothers_sideYes"]`$) y <code>maternal_geneYes</code> en un <strong>+`r or_lhon$Cambio_pct[or_lhon$term == "maternal_geneYes"]` %</strong>. Sin embargo, <code>paternal_geneYes</code> (+`r or_lhon$Cambio_pct[or_lhon$term == "paternal_geneYes"]` %) e <code>inherited_from_fatherYes</code> (+`r or_lhon$Cambio_pct[or_lhon$term == "inherited_from_fatherYes"]` %) ejercen un efecto comparable en una enfermedad clásicamente matrilineal del ADN mitocondrial, confirmando el componente sintético de los datos.
-</div>
+> **Lectura biológica (Mitocondriales):** Dentro de la familia mitocondrial la señal hereditaria es marcada: `genes_in_mothers_sideYes` incrementa los *odds* de *LHON* en un **+`r or_lhon$Cambio_pct[or_lhon$term == "genes_in_mothers_sideYes"]` %** ($\text{OR} = `r or_lhon$OR[or_lhon$term == "genes_in_mothers_sideYes"]`$) y `maternal_geneYes` en un **+`r or_lhon$Cambio_pct[or_lhon$term == "maternal_geneYes"]` %**. Sin embargo, `paternal_geneYes` (+`r or_lhon$Cambio_pct[or_lhon$term == "paternal_geneYes"]` %) e `inherited_from_fatherYes` (+`r or_lhon$Cambio_pct[or_lhon$term == "inherited_from_fatherYes"]` %) ejercen un efecto comparable en una enfermedad clásicamente matrilineal del ADN mitocondrial, confirmando el componente sintético de los datos.
 
 ---
 
@@ -759,9 +730,7 @@ knitr::kable(
 )
 ```
 
-<div class="box-bio">
-<strong>Lectura biológica (Monogénicas — $H_{E2}$):</strong> Se confirma parcialmente $H_{E2}$ en el plano hereditario intrafamiliar: con las cuatro variables familiares, el GLM de <em>Cystic fibrosis</em> alcanza un <strong>`r scales::percent(round(ec4$acc, 3))`</strong> de precisión fuera de muestra con umbral <code>0,5</code> (más de 11 puntos por encima del <em>baseline</em>) y reduce el AIC en más de 590 puntos respecto al modelo de una sola variable. Sin embargo, ninguna variable clínica ni hematológica aporta capacidad discriminativa, y la clase minoritaria <em>Hemochromatosis</em> (17,8 %) requiere ajustar el umbral por prevalencia para ser detectada.
-</div>
+> **Lectura biológica (Monogénicas — $H_{E2}$):** Se confirma parcialmente $H_{E2}$ en el plano hereditario intrafamiliar: con las cuatro variables familiares, el GLM de *Cystic fibrosis* alcanza un **`r scales::percent(round(ec4$acc, 3))`** de precisión fuera de muestra con umbral `0,5` (más de 11 puntos por encima del *baseline*) y reduce el AIC en más de 590 puntos respecto al modelo de una sola variable. Sin embargo, ninguna variable clínica ni hematológica aporta capacidad discriminativa, y la clase minoritaria *Hemochromatosis* (17,8 %) requiere ajustar el umbral por prevalencia para ser detectada.
 
 ---
 
@@ -903,9 +872,7 @@ knitr::kable(
 )
 ```
 
-<div class="box-bio">
-<strong>Lectura biológica (Multifactoriales — $H_{E3}$):</strong> Por cada antecedente hereditario positivo adicional, las ventajas de presentar un trastorno multifactorial aumentan un <strong>+`r or_carga_pct` %</strong> ($\text{OR} = `r round(exp(coef(mu5)[2]), 2)`$), en coherencia con el modelo poligénico de umbral. Dentro del grupo, <em>Alzheimer's</em> incrementa sus <em>odds</em> en un <strong>+`r pct_alzh` %</strong> por factor acumulado mientras <em>Cancer</em> desciende un <strong>`r pct_canc` %</strong> por factor, confirmando $H_{E3}$ tanto en el gradiente aditivo como en la limitación del umbral <code>0,5</code> sobre clases minoritarias.
-</div>
+> **Lectura biológica (Multifactoriales — $H_{E3}$):** Por cada antecedente hereditario positivo adicional, las ventajas de presentar un trastorno multifactorial aumentan un **+`r or_carga_pct` %** ($\text{OR} = `r round(exp(coef(mu5)[2]), 2)`$), en coherencia con el modelo poligénico de umbral. Dentro del grupo, *Alzheimer's* incrementa sus *odds* en un **+`r pct_alzh` %** por factor acumulado mientras *Cancer* desciende un **`r pct_canc` %** por factor, confirmando $H_{E3}$ tanto en el gradiente aditivo como en la limitación del umbral `0,5` sobre clases minoritarias.
 
 ---
 
@@ -1042,11 +1009,11 @@ ggplot(df_mat_9, aes(x = Predicho, y = factor(Observado, levels = rev(orden_9)),
 | Hipótesis | Evidencia empírica obtenida (validación 80/20) | Veredicto |
 | :--- | :--- | :--- |
 | **$H_P$ (Viabilidad predictiva global)** | En 3 familias, el esquema GLM *One-vs-Rest* iguala exactamente al *baseline* (`r scales::percent(round(acc_3fam, 3))`). En 9 subclases mejora en torno a 1 punto porcentual (`r scales::percent(round(acc_9sub, 3))` frente a `r scales::percent(round(base_9sub, 3))`). | **No confirmada en 3 familias; mejora mínima en 9 subclases** |
-| **$H_{E1}$ (Mitocondriales)** | Entre familias, `genes_in_mothers_side` reduce los *odds* mitocondriales y la precisión iguala al *baseline*. Dentro de la familia sí discrimina *LHON*, pero con igual peso paterno y materno (huella sintética). | **Refutada a nivel familiar / artefacto sintético intrafamiliar** |
+| **$H_{E1}$ (Mitocondriales)** | Entre familias, tanto `genes_in_mothers_side` como `maternal_gene` muestran OR < 1 (efecto mínimo, $\approx 2$ pp), `carga_genetica` es menor en mitocondriales y la precisión (`r scales::percent(round(e4_mi$acc, 3))`) iguala al *baseline* (utilidad predictiva nula). Dentro de la familia sí discrimina *LHON*, pero con igual peso paterno y materno. | **Refutada a nivel familiar (efecto mínimo) / artefacto sintético intrafamiliar** |
 | **$H_{E2}$ (Monogénicas)** | Ninguna variable clínica ni hematológica resulta significativa. Intrafamiliarmente, los 4 predictores hereditarios logran `r scales::percent(round(ec4$acc, 3))` de precisión en *Cystic fibrosis* con umbral `0,5`. | **Parcialmente confirmada (solo herencia, sin clínica)** |
 | **$H_{E3}$ (Multifactoriales)** | Cada factor genético adicional aumenta los *odds* en un **+`r or_carga_pct` %** (prevalencia `r tabla_carga_m$Prevalencia[1]` $\to$ `r tabla_carga_m$Prevalencia[5]`) y separa de forma opuesta *Alzheimer's* (+`r pct_alzh` %) y *Cancer* (`r pct_canc` %). | **Confirmada** |
 | **$H_{E4}$ (Errores intrafamiliares)** | El `r scales::percent(round(obs_intra, 3))` observado supera el azar simple (`r scales::percent(round(p0_sub, 3))`), pero queda **por debajo** del azar condicionado a las marginales del propio modelo (`r scales::percent(round(p0_marg, 3))`). | **Refutada (sesgo hacia la familia mayoritaria)** |
 
-<div class="box-bio">
-<strong>Conclusión global:</strong> El análisis sistemático mediante pruebas de independencia (<code>chisq.test</code>, <code>t.test</code>), regresión lineal simple (<code>lm</code>) y modelos lineales generalizados binomiales (<code>glm</code>) demuestra que, sobre las <strong>26 variables explicativas</strong> conservadas sin síntomas anonimizados, únicamente los <strong>4 indicadores de herencia familiar</strong> contienen señal discriminante consistente. Las <strong>22 variables clínicas, hematológicas y prenatales restantes</strong> carecen de efecto práctico relevante —hecho corroborado por la ausencia de correlación entre edades parentales (<code>lm(fathers_age ~ mothers_age)</code>, $R^2 \approx 0$)— lo que fija un techo predictivo bajo a nivel global y evidencia el carácter parcialmente sintético de la cohorte.
-</div>
+> **Conclusión global:** El análisis sistemático mediante pruebas de independencia (`chisq.test`, `t.test`), regresión lineal simple (`lm`) y modelos lineales generalizados binomiales (`glm`) demuestra que, sobre las **26 variables explicativas** conservadas sin síntomas anonimizados, únicamente los **4 indicadores de herencia familiar** contienen señal discriminante consistente. Las **22 variables clínicas, hematológicas y prenatales restantes** carecen de efecto práctico relevante —hecho corroborado por la ausencia de correlación entre edades parentales (`lm(fathers_age ~ mothers_age)`, $R^2 \approx 0$)— lo que fija un techo predictivo bajo a nivel global y evidencia el carácter parcialmente sintético de la cohorte.
+
+---
