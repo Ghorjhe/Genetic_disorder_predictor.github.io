@@ -14,6 +14,28 @@ output:
     code_folding: hide
     number_sections: true
 ---
+<style>
+body { font-size: 15px; line-height: 1.65; color: #2c3e50; }
+h1, h2, h3 { font-weight: 600; color: #1a252f; }
+h1 { border-bottom: 2px solid #18bc9c; padding-bottom: 6px; margin-top: 36px; }
+.box-bio {
+  background-color: #f4fbf9;
+  border-left: 5px solid #18bc9c;
+  padding: 14px 18px;
+  margin: 18px 0;
+  border-radius: 0 6px 6px 0;
+}
+.box-ext {
+  background-color: #fef9f3;
+  border-left: 5px solid #e67e22;
+  padding: 12px 18px;
+  margin: 16px 0;
+  border-radius: 0 6px 6px 0;
+  font-size: 14px;
+}
+.table { font-size: 14px; }
+.table thead th { background-color: #2c3e50; color: #ffffff; }
+</style>
 
 ```{r setup, include=FALSE}
 knitr::opts_chunk$set(
@@ -303,7 +325,7 @@ Se rechaza $H_0$ en ambos niveles ($\chi^2 = `r round(chi_1var_fam$statistic, 1)
 
 ---
 
-# Bloque 1: Trastornos Mitocondriales ($H_{E1}$)
+# Trastornos Mitocondriales ($H_{E1}$)
 
 ## Pruebas de Independencia en Entrenamiento: Chi-cuadrado y t-test (Mitocondrial vs. No Mitocondrial)
 
@@ -545,7 +567,7 @@ ev_lhon_prev <- eval_glm(mod_lhon, te_mi_sub, "es_lhon", "LHON", "Otra_Mitocondr
 
 ---
 
-# Bloque 2: Trastornos Monogénicos ($H_{E2}$)
+# Trastornos Monogénicos ($H_{E2}$)
 
 ## Pruebas de Independencia: Chi-cuadrado y t-test (Monogénica vs. No Monogénica)
 
@@ -1017,16 +1039,16 @@ Dentro de este espectro, la distribución de las tres subclases depende de cuán
 
 ---
 
-# Bloque 4: Modelo Global (3 Familias y 9 Subclases) y Contraste de $H_{E4}$
+# Modelo Global (3 Familias y 9 Subclases) y Contraste de $H_{E4}$
 
 ## Clasificador Global de 3 Familias y 9 Subclases
 
-Para evaluar la capacidad predictiva global (**$H_P$**) empleando únicamente modelos logísticos binomiales (`glm(..., family = "binomial")`), se combinan las probabilidades predichas asignando a cada paciente del conjunto de prueba (20 %) la categoría con mayor probabilidad estimada:
-
-* **Nivel de 3 familias:** se reutilizan directamente los tres modelos de 4 variables hereditarias ya ajustados sobre `tr_gd` en los Bloques 1, 2 y 3 (`m4_mito`, `m4_mono` y `mu4`) y se selecciona la familia de mayor probabilidad mediante `ifelse()` anidado.
-* **Nivel de 9 subclases:** sobre los pacientes con subclase confirmada (partición 80/20 `tr_9` / `te_9`), se ajusta un `glm` binomial por cada subclase usando los 4 indicadores hereditarios y se elige la categoría ganadora. A partir de esta predicción también se deriva la familia padre mediante el mapeo determinista 1 a 1.
-
 ```{r global_glm_3_y_9}
+# Ajustar el modelo multifactorial de 4 variables en entrenamiento (tr_gd)
+mu4 <- glm(multi_etiqueta ~ genes_in_mothers_side + inherited_from_father +
+             maternal_gene + paternal_gene,
+           data = tr_gd, family = "binomial")
+
 # 1. Clasificador Global de 3 Familias reutilizando m4_mito, m4_mono y mu4 (con ifelse() anidado)
 p_mito  <- predict(m4_mito, te_gd, type = "response")
 p_mono  <- predict(m4_mono, te_gd, type = "response")
@@ -1123,6 +1145,11 @@ res_9 %>%
   theme(axis.text.x = element_text(angle = 30, hjust = 1))
 ```
 
+Para evaluar la capacidad predictiva global (**$H_P$**) empleando únicamente modelos logísticos binomiales (`glm(..., family = "binomial")`), se combinan las probabilidades predichas asignando a cada paciente del conjunto de prueba (20 %) la categoría con mayor probabilidad estimada:
+
+* **Nivel de 3 familias:** se reutilizan directamente los tres modelos de 4 variables hereditarias ya ajustados sobre `tr_gd` en los Bloques 1, 2 y 3 (`m4_mito`, `m4_mono` y `mu4`) y se selecciona la familia de mayor probabilidad mediante `ifelse()` anidado.
+* **Nivel de 9 subclases:** sobre los pacientes con subclase confirmada (partición 80/20 `tr_9` / `te_9`), se ajusta un `glm` binomial por cada subclase usando los 4 indicadores hereditarios y se elige la categoría ganadora. A partir de esta predicción también se deriva la familia padre mediante el mapeo determinista 1 a 1.
+
 ## Contraste de $H_{E4}$: Estructura de los Errores ($\chi^2$ de Independencia)
 
 Para contrastar **$H_{E4}$**, se filtran exclusivamente las observaciones mal clasificadas en el modelo de 9 subclases (`sub_real != sub_pred`) y se aplica una **prueba $\chi^2$ de independencia de dos variables** entre la **familia real** y la **familia predicha**:
@@ -1204,7 +1231,7 @@ Al evaluar los **`r format(n_err, big.mark = ".")` errores** del clasificador de
 | **$H_P$ (Viabilidad predictiva global)** | En 3 familias, el esquema GLM *One-vs-Rest* iguala exactamente al *baseline* (`r scales::percent(round(acc_3fam, 3))`). En 9 subclases mejora en torno a 1 punto porcentual (`r scales::percent(round(acc_9sub, 3))` frente a `r scales::percent(round(base_9sub, 3))`). | **No confirmada en 3 familias; mejora mínima en 9 subclases** |
 | **$H_{E1}$ (Mitocondriales)** | Entre familias, tanto `genes_in_mothers_side` como `maternal_gene` muestran OR < 1 (efecto mínimo, $\approx 2$ pp), `carga_genetica` es menor en mitocondriales y la precisión (`r scales::percent(round(e4_mi$acc, 3))`) iguala al *baseline* (utilidad predictiva nula). Dentro de la familia sí discrimina *LHON*, pero con igual peso paterno y materno. | **Refutada a nivel familiar (efecto mínimo) / artefacto sintético intrafamiliar** |
 | **$H_{E2}$ (Monogénicas)** | Ninguna variable clínica ni hematológica resulta significativa. Intrafamiliarmente, los 4 predictores hereditarios logran `r scales::percent(round(ec4$acc, 3))` de precisión en *Cystic fibrosis* con umbral `0,5`. | **Parcialmente confirmada (solo herencia, sin clínica)** |
-| **$H_{E3}$ (Multifactoriales)** | Cada factor genético adicional aumenta los *odds* en un **+`r or_carga_pct` %** (prevalencia `r tabla_carga_m$Prevalencia[1]` $\to$ `r tabla_carga_m$Prevalencia[5]`) y separa de forma opuesta *Alzheimer's* (+`r pct_alzh` %) y *Cancer* (`r pct_canc` %). | **Confirmada** |
+| **$H_{E3}$ (Multifactoriales)** | Cada factor genético adicional aumenta los *odds* en un **+`r round(or2_multi, 1)` %** (prevalencia `r tabla_carga$porcentaje_multi[1]` % $\to$ `r tabla_carga$porcentaje_multi[5]` %) y separa de forma opuesta *Alzheimer's* (hasta `r tabla_sub_multi$porcentaje[tabla_sub_multi$carga_genetica == 4 & tabla_sub_multi$disorder_subclass == "Alzheimer's"]` % en carga 4) y *Cancer* (de `r tabla_sub_multi$porcentaje[tabla_sub_multi$carga_genetica == 0 & tabla_sub_multi$disorder_subclass == "Cancer"]` % en carga 0 a 0 %). | **Confirmada** |
 | **$H_{E4}$ (Errores intrafamiliares)** | En los errores de 9 subclases, el `r scales::percent(round(obs_intra, 3))` intrafamiliar observado `r he4_comparacion` el `r scales::percent(round(esp_intra_pct, 3))` esperado bajo independencia en `chisq.test()` ($p = `r he4_pval_txt`$). | **`r he4_veredicto`** |
 
 > **Conclusión global:** El análisis sistemático mediante pruebas de independencia (`chisq.test`, `t.test`), regresión lineal simple (`lm`) y modelos lineales generalizados binomiales (`glm`) demuestra que, sobre las **26 variables explicativas** conservadas sin síntomas anonimizados, únicamente los **4 indicadores de herencia familiar** contienen señal discriminante consistente. Las **22 variables clínicas, hematológicas y prenatales restantes** carecen de efecto práctico relevante —hecho corroborado por la ausencia de correlación entre edades parentales (`lm(fathers_age ~ mothers_age)`, $R^2 \approx 0$)— lo que fija un techo predictivo bajo a nivel global y evidencia el carácter parcialmente sintético de la cohorte.
