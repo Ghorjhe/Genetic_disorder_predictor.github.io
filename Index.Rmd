@@ -915,8 +915,8 @@ Desde la genética molecular humana, las enfermedades mitocondriales presentan u
 </ul>
 </div>
 
-Trastornos Monogénicos ($H_{E2}$)
 
+<<<<<<< HEAD
 ## Test de Independencia: Chi-cuadrado y t-test (Monogénica vs. No Monogénica)
 
 <<<<<<< HEAD
@@ -1096,6 +1096,8 @@ knitr::kable(
 </div>
 
 ---
+=======
+>>>>>>> 90534052c994c85c73b7a20bce23a3b23ff429ef
 
 # Trastornos Multifactoriales
 
@@ -1519,7 +1521,7 @@ test_chi2_sub <- chisq.test(
 ::: {.box-bio}
 **Explicación Biológica y Clínica de los Trastornos Multifactoriales:**
 
-Desde el punto de vista de la genética médica, el comportamiento observado responde al **modelo poligénico de umbral**: a diferencia de las enfermedades monogénicas (donde basta la mutación de un único gen), los trastornos multifactoriales surgen cuando la suma de múltiples variantes genéticas de bajo impacto procedentes de ambas ramas parentales supera un umbral crítico de susceptibilidad. Esto explica el incremento de la prevalencia global conforme aumenta la carga hereditaria acumulada (de 0 a 4 factores positivos).
+Los resultados obtenidos tienen sentido desde el punto de vista médico, los trastornos multifactoriales surgen cuando la suma de múltiples variantes genéticas de bajo impacto procedentes de ambas ramas parentales supera un umbral crítico de susceptibilidad. Esto explica el incremento de la prevalencia global conforme aumenta la carga hereditaria acumulada.
 
 Dentro de este espectro, la distribución de las tres subclases depende de cuánto pesa la herencia familiar frente a las mutaciones somáticas o ambientales en cada patología:
 
