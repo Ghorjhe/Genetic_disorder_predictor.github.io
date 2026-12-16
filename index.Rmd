@@ -44,7 +44,7 @@ h1 { border-bottom: 2px solid #18bc9c; padding-bottom: 6px; margin-top: 36px; }
 
 ```{r setup, include=FALSE}
 knitr::opts_chunk$set(
-  echo = TRUE,
+  echo = FALSE,
   message = FALSE,
   warning = FALSE,
   fig.align = "center",
@@ -826,7 +826,7 @@ Tras recuperar los **`r format(n_rec_multi, big.mark = ".")` registros** multifa
 
 ## Cribado Exploratorio: Variables Asociadas ($\chi^2$)
 
-Para identificar qué variables categóricas o antecedentes familiares distinguen a los pacientes multifactoriales del resto de familias genéticas, se aplicó la prueba de independencia $\chi^2$:
+Para identificar qué variables categóricas o antecedentes familiares distinguen a los pacientes multifactoriales del resto de familias genéticas, se aplicó la prueba de independencia *χ²*:
 
 ```{r multi_cat_tabla, cache=FALSE}
 # Tabla: top 10 variables categóricas más asociadas a multi_etiqueta
@@ -842,8 +842,8 @@ res_chi_multi %>%
 
 ## Efecto Poligénico Inter-familiar (Carga Genética 0–4)
 
-- **Hipótesis Nula ($H_0$):** La prevalencia de trastornos genéticos multifactoriales es independiente de la carga hereditaria acumulada (tener 0, 1, 2, 3 o 4 antecedentes familiares positivos produce la misma proporción de casos multifactoriales).
-- **Hipótesis Alternativa ($H_1$):** La prevalencia de trastornos multifactoriales depende de la carga hereditaria acumulada (aumenta significativamente al sumarse factores genéticos maternos y paternos).
+- **Hipótesis Nula (***H0***):** La prevalencia de trastornos genéticos multifactoriales es independiente de la carga hereditaria acumulada (tener 0, 1, 2, 3 o 4 antecedentes familiares positivos produce la misma proporción de casos multifactoriales).
+- **Hipótesis Alternativa (***H1***):** La prevalencia de trastornos multifactoriales depende de la carga hereditaria acumulada (aumenta significativamente al sumarse factores genéticos maternos y paternos).
 
 ```{r grafico_trastornos_multifactoriales}
 # Prevalencia de trastornos multifactoriales por nivel de carga genética (0 a 4)
@@ -884,7 +884,7 @@ test_chi2 <- chisq.test(table(datos_multi$carga_genetica, datos_multi$multi_etiq
 print(test_chi2)
 ```
 
-**Interpretación:** El análisis descriptivo muestra que la prevalencia de trastornos multifactoriales pasa del `r tabla_carga$porcentaje_multi[1]` % en pacientes sin antecedentes familiares positivos (`carga_genetica = 0`) al `r tabla_carga$porcentaje_multi[5]` % cuando se acumulan los cuatro factores hereditarios (`carga_genetica = 4`), lo que supone multiplicar el riesgo por `r round(tabla_carga$porcentaje_multi[5] / tabla_carga$porcentaje_multi[1], 1)`. Además, dado que el estadístico $\chi^2$ (`r round(test_chi2$statistic, 2)`) tiene un p-valor asociado `r ifelse(test_chi2$p.value < 0.05, "menor a 0.05 (p < 0.001), se rechaza la hipótesis nula de independencia y se confirma estadísticamente un efecto poligénico aditivo en este grupo.", "mayor o igual a 0.05, no se rechaza la hipótesis nula.")`
+**Interpretación:** El análisis descriptivo muestra que la prevalencia de trastornos multifactoriales pasa del `r tabla_carga$porcentaje_multi[1]` % en pacientes sin antecedentes familiares positivos (`carga_genetica = 0`) al `r tabla_carga$porcentaje_multi[5]` % cuando se acumulan los cuatro factores hereditarios (`carga_genetica = 4`), lo que supone multiplicar el riesgo por `r round(tabla_carga$porcentaje_multi[5] / tabla_carga$porcentaje_multi[1], 1)`. Además, dado que el estadístico χ² (`r round(test_chi2$statistic, 2)`) tiene un p-valor asociado `r ifelse(test_chi2$p.value < 0.05, "menor a 0.05 (p < 0.001), se rechaza la hipótesis nula de independencia y se confirma estadísticamente un efecto poligénico aditivo en este grupo.", "mayor o igual a 0.05, no se rechaza la hipótesis nula.")`
 
 ## Modelización Binaria Inter-familiar (GLM)
 
@@ -972,8 +972,8 @@ kable(
 
 ## Contraste de Hipótesis: Subclases Multifactoriales
 
-- **Hipótesis Nula ($H_0$):** La distribución de las subclases específicas dentro de los trastornos multifactoriales (*Diabetes*, *Alzheimer's* y *Cancer*) es **independiente** del grado de carga hereditaria acumulada (0 a 4 factores positivos).
-- **Hipótesis Alternativa ($H_1$):** La distribución de las subclases multifactoriales **depende** significativamente de la carga hereditaria acumulada, mostrando perfiles de agregación familiar diferenciados entre patologías.
+- **Hipótesis Nula (***H0***):** La distribución de las subclases específicas dentro de los trastornos multifactoriales (*Diabetes*, *Alzheimer's* y *Cancer*) es **independiente** del grado de carga hereditaria acumulada (0 a 4 factores positivos).
+- **Hipótesis Alternativa (***H1***):** La distribución de las subclases multifactoriales **depende** significativamente de la carga hereditaria acumulada, mostrando perfiles de agregación familiar diferenciados entre patologías.
 
 ```{r grafico_trastornos_multifactoriales_subclases}
 # Pacientes multifactoriales con subclase confirmada
@@ -1039,21 +1039,16 @@ test_chi2_sub <- chisq.test(
 print(test_chi2_sub)
 ```
 
-**Interpretación:** El análisis dentro del grupo multifactorial revela un comportamiento inverso entre *Cancer* y *Alzheimer's* según la acumulación de antecedentes hereditarios: cuando no existe ningún factor genético positivo (`carga_genetica = 0`), *Cancer* representa el `r tabla_sub_multi$porcentaje[tabla_sub_multi$carga_genetica == 0 & tabla_sub_multi$disorder_subclass == "Cancer"]` % de los casos frente a un `r ifelse(any(tabla_sub_multi$carga_genetica == 0 & tabla_sub_multi$disorder_subclass == "Alzheimer's"), tabla_sub_multi$porcentaje[tabla_sub_multi$carga_genetica == 0 & tabla_sub_multi$disorder_subclass == "Alzheimer's"], 0)` % de *Alzheimer's*; por el contrario, con los cuatro factores positivos (`carga_genetica = 4`), *Cancer* desaparece (`0` %) mientras *Alzheimer's* alcanza su máximo peso relativo (`r tabla_sub_multi$porcentaje[tabla_sub_multi$carga_genetica == 4 & tabla_sub_multi$disorder_subclass == "Alzheimer's"]` %), manteniéndose *Diabetes* como subclase mayoritaria en todos los niveles. Dado que el test $\chi^2$ (`r round(test_chi2_sub$statistic, 2)`) arroja un p-valor asociado `r ifelse(test_chi2_sub$p.value < 0.05, "menor a 0.05 (p < 0.001), se rechaza la hipótesis nula de independencia y se demuestra estadísticamente que la carga genética discrimina el perfil de subclase en fase presintomática.", "mayor o igual a 0.05, no se rechaza la hipótesis nula.")`
+**Interpretación:** El análisis dentro del grupo multifactorial revela un comportamiento inverso entre *Cancer* y *Alzheimer's* según la acumulación de antecedentes hereditarios: cuando no existe ningún factor genético positivo (`carga_genetica = 0`), *Cancer* representa el `r tabla_sub_multi$porcentaje[tabla_sub_multi$carga_genetica == 0 & tabla_sub_multi$disorder_subclass == "Cancer"]` % de los casos frente a un `r ifelse(any(tabla_sub_multi$carga_genetica == 0 & tabla_sub_multi$disorder_subclass == "Alzheimer's"), tabla_sub_multi$porcentaje[tabla_sub_multi$carga_genetica == 0 & tabla_sub_multi$disorder_subclass == "Alzheimer's"], 0)` % de *Alzheimer's*; por el contrario, con los cuatro factores positivos (`carga_genetica = 4`), *Cancer* desaparece (`0` %) mientras *Alzheimer's* alcanza su máximo peso relativo (`r tabla_sub_multi$porcentaje[tabla_sub_multi$carga_genetica == 4 & tabla_sub_multi$disorder_subclass == "Alzheimer's"]` %), manteniéndose *Diabetes* como subclase mayoritaria en todos los niveles. Dado que el test χ² (`r round(test_chi2_sub$statistic, 2)`) arroja un p-valor asociado `r ifelse(test_chi2_sub$p.value < 0.05, "menor a 0.05 (p < 0.001), se rechaza la hipótesis nula de independencia y se demuestra estadísticamente que la carga genética discrimina el perfil de subclase en fase presintomática.", "mayor o igual a 0.05, no se rechaza la hipótesis nula.")`
 
 
-::: {.box-bio}
-**Explicación Biológica y Clínica de los Trastornos Multifactoriales:**
 
+> **Explicación Biológica y Clínica de los Trastornos Multifactoriales:**
 Los resultados obtenidos tienen sentido desde el punto de vista médico, los trastornos multifactoriales surgen cuando la suma de múltiples variantes genéticas de bajo impacto procedentes de ambas ramas parentales supera un umbral crítico de susceptibilidad. Esto explica el incremento de la prevalencia global conforme aumenta la carga hereditaria acumulada.
-
 Dentro de este espectro, la distribución de las tres subclases depende de cuánto pesa la herencia familiar frente a las mutaciones somáticas o ambientales en cada patología:
-
 - **Cáncer (concentrado en carga 0 o 1):** La mayoría de los cánceres no se heredan directamente de los progenitores, sino que surgen por **mutaciones esporádicas (somáticas)** acumuladas a lo largo de la vida. Su caída al 0 % en el nivel 4 de esta muestra responde además al reducido tamaño muestral de la subclase (`n = 87`) y al patrón sintético con el que se generaron los datos.
 - **Alzheimer (concentrado en cargas 2, 3 y 4):** Presenta un **fuerte componente de agregación familiar poligénica**; requiere la concurrencia de varios alelos de susceptibilidad procedentes de madre y padre, motivo por el cual no aparecen casos sin antecedentes y su peso relativo crece conforme se acumulan factores.
 - **Diabetes (mayoritaria en todos los niveles):** Constituye la patología compleja más prevalente de las tres y posee una **base poligénica ampliamente extendida**, dominando en todos los estratos de carga (80–94 %).
-
-:::
 
 ---
 
