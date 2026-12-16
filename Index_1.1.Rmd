@@ -13,6 +13,14 @@ output:
       smooth_scroll: true
     code_folding: hide
     number_sections: true
+header-includes:
+  - |
+    <style>
+    table caption {
+      caption-side: bottom !important;
+    }
+    </style>
+    
 ---
 <style>
 body { font-size: 15px; line-height: 1.65; color: #2c3e50; }
@@ -271,11 +279,8 @@ tabla_cohorte <- as.data.frame(table(gd_pr$genetic_disorder)) %>%
   rename(Familia = Var1, Pacientes = Freq) %>%
   mutate(Porcentaje = scales::percent(round(Pacientes / sum(Pacientes), 4)))
 
-knitr::kable(
-  tabla_cohorte,
-  caption = "Figura 1.: Distribución de las 3 familias genéticas en la cohorte consolidada (N = 20.745).",
-  table.attr = 'style="caption-side: bottom;"'
-)
+knitr::kable(tabla_cohorte, caption = "TDistribución de las 3 familias genéticas en la cohorte consolidada (N = 20.745).")
+
 
 # 1. Distribución de las 3 familias genéticas
 n_fam <- nrow(gd_pr)
@@ -291,13 +296,16 @@ ggplot(datos_fam, aes(x = res, y = freq, fill = res)) +
   geom_hline(yintercept = n_fam / 3, color = "red", linetype = "dashed", linewidth = 1) +
   scale_fill_manual(values = c("skyblue", "salmon", "lightgreen")) +
   labs(
-    title = paste0("Distribución de las 3 familias (N = ", format(n_fam, big.mark = "."), ")"),
+    caption = paste0("Figura 1: Distribución de las 3 familias (N = ", format(n_fam, big.mark = "."), ")"),
     subtitle = expression("Hipótesis nula: " ~ H[0] * ": p = 1/3 en cada familia"),
     x = "",
     y = "Frecuencia observada"
   ) +
   theme_minimal(base_size = 13) +
-  theme(legend.position = "none")
+  theme(
+    legend.position = "none",
+    plot.caption = element_text(hjust = 0, size = 13)
+  )
 
 chi_1var_fam <- chisq.test(table(gd_pr$genetic_disorder))
 chi_1var_fam
@@ -313,14 +321,17 @@ ggplot(datos_sub_1v, aes(x = res, y = freq, fill = res)) +
   geom_bar(stat = "identity", width = 0.65, color = "black") +
   geom_hline(yintercept = n_sub / 9, color = "red", linetype = "dashed", linewidth = 1) +
   labs(
-    title = paste0("Distribución de las 9 subclases (n = ", format(n_sub, big.mark = "."), ")"),
+    caption = paste0("Figura 2: Distribución de las 9 subclases (n = ", format(n_sub, big.mark = "."), ")"),
     subtitle = expression("Hipótesis nula: " ~ H[0] * ": p = 1/9 en cada subclase"),
     x = "",
     y = "Frecuencia observada"
   ) +
   theme_minimal(base_size = 11) +
-  theme(legend.position = "none", axis.text.x = element_text(angle = 30, hjust = 1))
-
+  theme(
+    legend.position = "none",
+    axis.text.x = element_text(angle = 30, hjust = 1),
+    plot.caption = element_text(hjust = 0, size = 13)
+  )
 chi_1var_sub <- chisq.test(table(gd_sub$disorder_subclass))
 chi_1var_sub
 ```
@@ -390,11 +401,17 @@ diff_pp_mat_gene   <- round(pp_mat_gene_mito - pp_mat_gene_nomito, 2)
 tr_gd %>%
   ggplot(aes(x = mito_etiqueta, fill = genes_in_mothers_side)) +
   geom_bar(position = "fill") +
-  labs(title = "Genes en rama materna (entrenamiento): Mitocondrial vs. No Mitocondrial",
-       subtitle = paste0("Diferencia en 'Yes': ", diff_pp_mat_side, " puntos porcentuales"),
-       x = "", y = "Porcentaje (%)", fill = "Genes rama materna") +
-  theme_minimal(base_size = 12)
-
+  labs(
+    caption = "Figura 3: Genes en rama materna (entrenamiento): Mitocondrial vs. No Mitocondrial",
+    subtitle = paste0("Diferencia en 'Yes': ", diff_pp_mat_side, " puntos porcentuales"),
+    x = "",
+    y = "Porcentaje (%)",
+    fill = "Genes rama materna"
+  ) +
+  theme_minimal(base_size = 12) +
+  theme(
+    plot.caption = element_text(hjust = 0, size = 13)
+  )
 # Pruebas t de Welch sobre las variables cuantitativas en entrenamiento (tr_gd)
 res_t_mito_raw <- bind_rows(lapply(vars_num, function(v) {
   x <- tr_gd %>% pull(all_of(v))
@@ -423,10 +440,16 @@ tr_gd %>%
   ggplot(aes(x = mito_etiqueta, y = blood_cell_count_mc_l, col = mito_etiqueta)) +
   geom_boxplot(show.legend = FALSE, outlier.shape = NA) +
   geom_jitter(width = 0.25, alpha = 0.08) +
-  labs(title = "Recuento celular sanguíneo por grupo y sexo (entrenamiento)",
-       x = "", y = "blood_cell_count (mcL)") +
+  labs(
+    caption = "Figura 4: Recuento celular sanguíneo por grupo y sexo (entrenamiento)",
+    x = "",
+    y = "blood_cell_count (mcL)"
+  ) +
   theme_minimal(base_size = 11) +
-  theme(legend.position = "none") +
+  theme(
+    legend.position = "none",
+    plot.caption = element_text(hjust = 0, size = 13)
+  ) +
   facet_wrap(~ gender)
 ```
 
