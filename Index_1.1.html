@@ -4745,18 +4745,23 @@ mayoritarias)</strong></td>
 </table>
 <blockquote>
 <p><strong>Conclusión global:</strong> El análisis sistemático mediante
-pruebas de independencia (<code>chisq.test</code>, <code>t.test</code>),
-regresión lineal simple (<code>lm</code>) y modelos lineales
+pruebas de bondad de ajuste e independencia (<code>chisq.test</code>),
+contrastes de medias (<code>t.test</code>) y modelos lineales
 generalizados binomiales (<code>glm</code>) demuestra que, sobre las
-<strong>26 variables explicativas</strong> conservadas sin síntomas
-anonimizados, únicamente los <strong>4 indicadores de herencia
+<strong>26 variables explicativas</strong> conservadas tras excluir los
+síntomas anonimizados, únicamente los <strong>4 indicadores de herencia
 familiar</strong> contienen señal discriminante consistente. Las
 <strong>22 variables clínicas, hematológicas y prenatales
-restantes</strong> carecen de efecto práctico relevante —hecho
-corroborado por la ausencia de correlación entre edades parentales
-(<code>lm(fathers_age ~ mothers_age)</code>, <span class="math inline">\(R^2 \approx 0\)</span>)— lo que fija un techo
-predictivo bajo a nivel global y evidencia el carácter parcialmente
-sintético de la cohorte.</p>
+restantes</strong> carecen de efecto práctico relevante para orientar el
+diagnóstico, lo que fija un techo predictivo bajo en la clasificación
+global (prácticamente equivalente al <em>baseline</em> mayoritario) y
+explica que los errores multiclase respondan al desequilibrio muestral y
+no a una estructura jerárquica biológica. Esta ausencia generalizada de
+señal clínica, unida a inconsistencias fisiopatológicas como el peso
+equivalente de los antecedentes paternos y maternos en una enfermedad
+estrictamente matrilineal (<em>LHON</em>), evidencia el carácter
+parcialmente sintético de la cohorte y limita la traslación directa de
+estos modelos al cribado pediátrico real.</p>
 </blockquote>
 <hr />
 </div>
