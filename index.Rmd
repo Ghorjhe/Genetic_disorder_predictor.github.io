@@ -758,7 +758,7 @@ knitr::kable(
 
 # Trastornos Multifactoriales
 
-```{r multi_prep_completo, include=FALSE, cache=FALSE}
+```{r multi_prep_completo, include=FALSE, cache=FALSE, echo=FALSE}
 # ==============================================================================
 # PASO 1: Recuperar "genetic_disorder" a partir de la subclase (disorder_subclass)
 # ==============================================================================
@@ -828,7 +828,7 @@ Tras recuperar los **`r format(n_rec_multi, big.mark = ".")` registros** multifa
 
 Para identificar qué variables categóricas o antecedentes familiares distinguen a los pacientes multifactoriales del resto de familias genéticas, se aplicó la prueba de independencia *χ²*:
 
-```{r multi_cat_tabla, cache=FALSE}
+```{r multi_cat_tabla, cache=FALSE, echo=FALSE}
 # Tabla: top 10 variables categóricas más asociadas a multi_etiqueta
 res_chi_multi %>%
   slice_head(n = 10) %>%
@@ -845,7 +845,7 @@ res_chi_multi %>%
 - **Hipótesis Nula (***H0***):** La prevalencia de trastornos genéticos multifactoriales es independiente de la carga hereditaria acumulada (tener 0, 1, 2, 3 o 4 antecedentes familiares positivos produce la misma proporción de casos multifactoriales).
 - **Hipótesis Alternativa (***H1***):** La prevalencia de trastornos multifactoriales depende de la carga hereditaria acumulada (aumenta significativamente al sumarse factores genéticos maternos y paternos).
 
-```{r grafico_trastornos_multifactoriales}
+```{r grafico_trastornos_multifactoriales, echo=FALSE}
 # Prevalencia de trastornos multifactoriales por nivel de carga genética (0 a 4)
 tabla_carga <- datos_multi %>%
   group_by(carga_genetica) %>%
@@ -890,7 +890,7 @@ print(test_chi2)
 
 Siguiendo la metodología de regresión logística binomial (`family = "binomial"`, con `"No Multifactorial"` como categoría de referencia), se ajustaron dos modelos incrementales para predecir la pertenencia al grupo multifactorial: el **Modelo 1** con el predictor individual más significativo (`inherited_from_father`) y el **Modelo 2** con el índice acumulado `carga_genetica` (0 a 4). Para este último se comparan dos umbrales de clasificación: el corte estándar de **0,5 (50 %)** y el corte ajustado a la **prevalencia real del trastorno (`r percent(baseline_multi, accuracy = 0.01)`)**:
 
-```{r multi_glm_clase}
+```{r multi_glm_clase, echo=FALSE}
 # Modelo 0 (nulo, solo intercepto) y Modelo 1 (predictor individual)
 modelo0_multi <- glm(data = datos_multi, multi_etiqueta ~ 1, family = "binomial")
 aic0_multi <- AIC(modelo0_multi)
@@ -975,7 +975,7 @@ kable(
 - **Hipótesis Nula (***H0***):** La distribución de las subclases específicas dentro de los trastornos multifactoriales (*Diabetes*, *Alzheimer's* y *Cancer*) es **independiente** del grado de carga hereditaria acumulada (0 a 4 factores positivos).
 - **Hipótesis Alternativa (***H1***):** La distribución de las subclases multifactoriales **depende** significativamente de la carga hereditaria acumulada, mostrando perfiles de agregación familiar diferenciados entre patologías.
 
-```{r grafico_trastornos_multifactoriales_subclases}
+```{r grafico_trastornos_multifactoriales_subclases, echo=FALSE}
 # Pacientes multifactoriales con subclase confirmada
 df_sub_multi <- datos_multi %>%
   filter(multi == 1, !is.na(disorder_subclass)) %>%
