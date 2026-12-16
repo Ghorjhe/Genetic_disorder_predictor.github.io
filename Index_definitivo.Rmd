@@ -300,7 +300,7 @@ Para garantizar la interpretabilidad clínica y la transparencia metodológica, 
 
 # Diccionario de Variables del Estudio {.tabset .tabset-pills}
 
-A continuación se detallan las **28 de las 45 variables** originales conservadas tras el cribado (`N = `r fmt_int(n_total_cohorte)`` pacientes útiles), organizadas por dimensión clínica:
+A continuación se detallan las **28 de las 45 variables** originales conservadas tras el cribado (N = `r format(nrow(gd_pr), big.mark = ".")` pacientes útiles), organizadas por dimensión clínica:
 
 ## Variables Objetivo
 

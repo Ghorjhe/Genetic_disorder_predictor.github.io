@@ -1718,11 +1718,13 @@ trastornos presentan un impacto severo o letal en la población
 pediátrica, resulta fundamental impulsar el <strong>cribado genético
 temprano y prenatal</strong> para respaldar decisiones orientadas a la
 prevención, la detección presintomática y el tratamiento dirigido.</p>
-<p>En este estudio se analiza una cohorte depurada de <strong>20.745
-pacientes pediátricos</strong> (<code>datos_pulidos.rds</code>),
-clasificados en <strong>3 familias genéticas</strong>
-(<em>Mitochondrial</em>, <em>Single-gene</em> y <em>Multifactorial</em>)
-y <strong>9 subclases diagnósticas</strong>.</p>
+<p>En este estudio se parte de una cohorte original de <strong>22.083
+registros pediátricos</strong>
+(<code>train_genetic_disorder.csv</code>), clasificados en <strong>0
+familias genéticas</strong> (<em>Mitochondrial</em>,
+<em>Single-gene</em> y <em>Multifactorial</em>) y <strong>0 subclases
+diagnósticas</strong>, sobre la que posteriormente se aplicará un
+proceso de depuración.</p>
 </div>
 <div id="limpieza-de-datos-procesamiento-y-planteamiento-de-hipótesis" class="section level1" number="2">
 <h1><span class="header-section-number">2</span> Limpieza de Datos,
@@ -1730,9 +1732,9 @@ Procesamiento y Planteamiento de Hipótesis</h1>
 <div id="justificación-del-uso-del-dataset-train" class="section level2" number="2.1">
 <h2><span class="header-section-number">2.1</span> Justificación del Uso
 del Dataset <code>train</code></h2>
-<p>El conjunto de datos original del estudio se distribuye en dos
-archivos (<code>train</code> y <code>test</code>). Para este proyecto se
-trabaja exclusivamente con el conjunto
+<p>El conjunto de datos original del estudio se distribuía en dos
+archivos (<code>train</code> y <code>test</code>). Pero para este
+proyecto se trabaja exclusivamente con el conjunto
 <strong><code>train</code></strong>
 (<code>train_genetic_disordersR.csv</code>), dado que el archivo
 <code>test</code> original <strong>carece de las variables
@@ -1780,13 +1782,14 @@ variables objetivo
 (<code>is.na(genetic_disorder) &amp; is.na(disorder_subclass)</code>),
 descartando las filas vacías y los 266 pacientes sin etiqueta.</p></li>
 </ul>
-<p>Conseguimos asi el Dataset con los datos pulido, constituido
-por<strong>20.745 pacientes × 28 variables</strong>
+<p>Conseguimos asi el Dataset con los datos pulido
 (<code>datos_pulidos.rds</code>):</p>
 <div id="variables-objetivo" class="section level3" number="2.2.1">
 <h3><span class="header-section-number">2.2.1</span> Variables
 Objetivo</h3>
 <table>
+<caption>Tabla 1: Descripción de las variables objetivo del
+estudio.</caption>
 <colgroup>
 <col width="25%" />
 <col width="25%" />
@@ -1827,6 +1830,8 @@ del estudio).</td>
 <h3><span class="header-section-number">2.2.2</span> Herencia
 Genética</h3>
 <table>
+<caption>Tabla 2: Descripción de los indicadores de herencia
+genética.</caption>
 <colgroup>
 <col width="25%" />
 <col width="25%" />
@@ -1879,6 +1884,8 @@ en el registro del paciente.</td>
 <h3><span class="header-section-number">2.2.3</span> Analítica
 Sanguínea</h3>
 <table>
+<caption>Tabla 3: Descripción de las variables de analítica
+sanguínea.</caption>
 <colgroup>
 <col width="25%" />
 <col width="25%" />
@@ -1924,6 +1931,8 @@ laboratorio.</td>
 <h3><span class="header-section-number">2.2.4</span> Constantes y
 Clínica</h3>
 <table>
+<caption>Tabla 4: Descripción de las constantes vitales y variables
+clínicas.</caption>
 <colgroup>
 <col width="25%" />
 <col width="25%" />
@@ -2012,6 +2021,8 @@ presintomáticos).</td>
 <h3><span class="header-section-number">2.2.5</span> Antecedentes
 Prenatales</h3>
 <table>
+<caption>Tabla 5: Descripción de los antecedentes prenatales y
+parentales.</caption>
 <colgroup>
 <col width="25%" />
 <col width="25%" />
@@ -2107,46 +2118,42 @@ previas.</td>
 <p>A continuación se documenta el script reproducible de limpieza
 (<code>Limpieza_de_DATASET.R</code>) ejecutado en la fase previa para
 generar el archivo <code>datos_pulidos.rds</code>:</p>
-<div class="sourceCode" id="cb1"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb1-1"><a href="#cb1-1" tabindex="-1"></a><span class="co"># 1. Cargar el dataset original (train) y normalizar nombres de columnas</span></span>
-<span id="cb1-2"><a href="#cb1-2" tabindex="-1"></a>datos_raw <span class="ot">&lt;-</span> <span class="fu">read_csv</span>(<span class="st">&quot;data/raw/train_genetic_disorders.csv&quot;</span>, <span class="at">na =</span> <span class="fu">c</span>(<span class="st">&quot;&quot;</span>, <span class="st">&quot;NA&quot;</span>, <span class="st">&quot;-&quot;</span>)) <span class="sc">%&gt;%</span></span>
-<span id="cb1-3"><a href="#cb1-3" tabindex="-1"></a>  <span class="fu">clean_names</span>()</span>
-<span id="cb1-4"><a href="#cb1-4" tabindex="-1"></a></span>
-<span id="cb1-5"><a href="#cb1-5" tabindex="-1"></a><span class="co"># 2. Eliminar variables administrativas, de varianza cero y síntomas anonimizados</span></span>
-<span id="cb1-6"><a href="#cb1-6" tabindex="-1"></a>datos_pulidos <span class="ot">&lt;-</span> datos_raw <span class="sc">%&gt;%</span></span>
-<span id="cb1-7"><a href="#cb1-7" tabindex="-1"></a>  <span class="fu">select</span>(</span>
-<span id="cb1-8"><a href="#cb1-8" tabindex="-1"></a>    <span class="sc">-</span>patient_id,</span>
-<span id="cb1-9"><a href="#cb1-9" tabindex="-1"></a>    <span class="sc">-</span>patient_first_name,</span>
-<span id="cb1-10"><a href="#cb1-10" tabindex="-1"></a>    <span class="sc">-</span>family_name,</span>
-<span id="cb1-11"><a href="#cb1-11" tabindex="-1"></a>    <span class="sc">-</span>fathers_name,</span>
-<span id="cb1-12"><a href="#cb1-12" tabindex="-1"></a>    <span class="sc">-</span>institute_name,</span>
-<span id="cb1-13"><a href="#cb1-13" tabindex="-1"></a>    <span class="sc">-</span>location_of_institute,</span>
-<span id="cb1-14"><a href="#cb1-14" tabindex="-1"></a>    <span class="sc">-</span>parental_consent,</span>
-<span id="cb1-15"><a href="#cb1-15" tabindex="-1"></a>    <span class="sc">-</span><span class="fu">starts_with</span>(<span class="st">&quot;test_&quot;</span>),    <span class="co"># Elimina test_1 a test_5 (varianza cero)</span></span>
-<span id="cb1-16"><a href="#cb1-16" tabindex="-1"></a>    <span class="sc">-</span><span class="fu">starts_with</span>(<span class="st">&quot;symptom_&quot;</span>)  <span class="co"># Elimina symptom_1 a symptom_5 (sin anotación clínica)</span></span>
-<span id="cb1-17"><a href="#cb1-17" tabindex="-1"></a>  ) <span class="sc">%&gt;%</span></span>
-<span id="cb1-18"><a href="#cb1-18" tabindex="-1"></a>  <span class="co"># 3. Unificar categorías equivalentes a NA y convertir factores sin perder pacientes</span></span>
-<span id="cb1-19"><a href="#cb1-19" tabindex="-1"></a>  <span class="fu">mutate</span>(</span>
-<span id="cb1-20"><a href="#cb1-20" tabindex="-1"></a>    <span class="at">birth_asphyxia =</span> <span class="fu">na_if</span>(birth_asphyxia, <span class="st">&quot;Not available&quot;</span>),</span>
-<span id="cb1-21"><a href="#cb1-21" tabindex="-1"></a>    <span class="at">birth_asphyxia =</span> <span class="fu">na_if</span>(birth_asphyxia, <span class="st">&quot;No record&quot;</span>),</span>
-<span id="cb1-22"><a href="#cb1-22" tabindex="-1"></a></span>
-<span id="cb1-23"><a href="#cb1-23" tabindex="-1"></a>    <span class="co"># Pasar variables categóricas predictoras a factor con nivel explícito &quot;Unknown&quot;</span></span>
-<span id="cb1-24"><a href="#cb1-24" tabindex="-1"></a>    <span class="fu">across</span>(</span>
-<span id="cb1-25"><a href="#cb1-25" tabindex="-1"></a>      <span class="fu">where</span>(is.character) <span class="sc">&amp;</span> <span class="sc">!</span><span class="fu">all_of</span>(<span class="fu">c</span>(<span class="st">&quot;genetic_disorder&quot;</span>, <span class="st">&quot;disorder_subclass&quot;</span>)),</span>
-<span id="cb1-26"><a href="#cb1-26" tabindex="-1"></a>      <span class="sc">~</span> <span class="fu">fct_na_value_to_level</span>(<span class="fu">as.factor</span>(.x), <span class="at">level =</span> <span class="st">&quot;Unknown&quot;</span>)</span>
-<span id="cb1-27"><a href="#cb1-27" tabindex="-1"></a>    ),</span>
-<span id="cb1-28"><a href="#cb1-28" tabindex="-1"></a></span>
-<span id="cb1-29"><a href="#cb1-29" tabindex="-1"></a>    <span class="co"># Variables objetivo como factor (conservando sus NA para su tratamiento posterior)</span></span>
-<span id="cb1-30"><a href="#cb1-30" tabindex="-1"></a>    <span class="at">genetic_disorder =</span> <span class="fu">as.factor</span>(genetic_disorder),</span>
-<span id="cb1-31"><a href="#cb1-31" tabindex="-1"></a>    <span class="at">disorder_subclass =</span> <span class="fu">as.factor</span>(disorder_subclass)</span>
-<span id="cb1-32"><a href="#cb1-32" tabindex="-1"></a>  ) <span class="sc">%&gt;%</span></span>
-<span id="cb1-33"><a href="#cb1-33" tabindex="-1"></a>  <span class="co"># 4. Eliminar SOLO los pacientes que no tienen NI trastorno NI subclase</span></span>
-<span id="cb1-34"><a href="#cb1-34" tabindex="-1"></a>  <span class="fu">filter</span>(<span class="sc">!</span>(<span class="fu">is.na</span>(genetic_disorder) <span class="sc">&amp;</span> <span class="fu">is.na</span>(disorder_subclass)))</span>
-<span id="cb1-35"><a href="#cb1-35" tabindex="-1"></a></span>
-<span id="cb1-36"><a href="#cb1-36" tabindex="-1"></a><span class="co"># Verificación de dimensiones finales: 20.745 filas x 28 columnas</span></span>
-<span id="cb1-37"><a href="#cb1-37" tabindex="-1"></a><span class="fu">dim</span>(datos_pulidos)</span>
-<span id="cb1-38"><a href="#cb1-38" tabindex="-1"></a></span>
-<span id="cb1-39"><a href="#cb1-39" tabindex="-1"></a><span class="co"># Guardar el dataset pulido en formato nativo de R</span></span>
-<span id="cb1-40"><a href="#cb1-40" tabindex="-1"></a><span class="fu">saveRDS</span>(datos_pulidos, <span class="st">&quot;datos_pulidos.rds&quot;</span>)</span></code></pre></div>
+<div class="sourceCode" id="cb1"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb1-1"><a href="#cb1-1" tabindex="-1"></a><span class="co"># 2. Eliminar variables administrativas, de varianza cero y síntomas anonimizados</span></span>
+<span id="cb1-2"><a href="#cb1-2" tabindex="-1"></a>datos_pulidos <span class="ot">&lt;-</span> datos_raw <span class="sc">%&gt;%</span></span>
+<span id="cb1-3"><a href="#cb1-3" tabindex="-1"></a>  <span class="fu">select</span>(</span>
+<span id="cb1-4"><a href="#cb1-4" tabindex="-1"></a>    <span class="sc">-</span>patient_id,</span>
+<span id="cb1-5"><a href="#cb1-5" tabindex="-1"></a>    <span class="sc">-</span>patient_first_name,</span>
+<span id="cb1-6"><a href="#cb1-6" tabindex="-1"></a>    <span class="sc">-</span>family_name,</span>
+<span id="cb1-7"><a href="#cb1-7" tabindex="-1"></a>    <span class="sc">-</span>fathers_name,</span>
+<span id="cb1-8"><a href="#cb1-8" tabindex="-1"></a>    <span class="sc">-</span>institute_name,</span>
+<span id="cb1-9"><a href="#cb1-9" tabindex="-1"></a>    <span class="sc">-</span>location_of_institute,</span>
+<span id="cb1-10"><a href="#cb1-10" tabindex="-1"></a>    <span class="sc">-</span>parental_consent,</span>
+<span id="cb1-11"><a href="#cb1-11" tabindex="-1"></a>    <span class="sc">-</span><span class="fu">starts_with</span>(<span class="st">&quot;test_&quot;</span>),    <span class="co"># Elimina test_1 a test_5 (varianza cero)</span></span>
+<span id="cb1-12"><a href="#cb1-12" tabindex="-1"></a>    <span class="sc">-</span><span class="fu">starts_with</span>(<span class="st">&quot;symptom_&quot;</span>)  <span class="co"># Elimina symptom_1 a symptom_5 (sin anotación clínica)</span></span>
+<span id="cb1-13"><a href="#cb1-13" tabindex="-1"></a>  ) <span class="sc">%&gt;%</span></span>
+<span id="cb1-14"><a href="#cb1-14" tabindex="-1"></a>  <span class="co"># 3. Unificar categorías equivalentes a NA y convertir factores sin perder pacientes</span></span>
+<span id="cb1-15"><a href="#cb1-15" tabindex="-1"></a>  <span class="fu">mutate</span>(</span>
+<span id="cb1-16"><a href="#cb1-16" tabindex="-1"></a>    <span class="at">birth_asphyxia =</span> <span class="fu">na_if</span>(birth_asphyxia, <span class="st">&quot;Not available&quot;</span>),</span>
+<span id="cb1-17"><a href="#cb1-17" tabindex="-1"></a>    <span class="at">birth_asphyxia =</span> <span class="fu">na_if</span>(birth_asphyxia, <span class="st">&quot;No record&quot;</span>),</span>
+<span id="cb1-18"><a href="#cb1-18" tabindex="-1"></a></span>
+<span id="cb1-19"><a href="#cb1-19" tabindex="-1"></a>    <span class="co"># Pasar variables categóricas predictoras a factor con nivel explícito &quot;Unknown&quot;</span></span>
+<span id="cb1-20"><a href="#cb1-20" tabindex="-1"></a>    <span class="fu">across</span>(</span>
+<span id="cb1-21"><a href="#cb1-21" tabindex="-1"></a>      <span class="fu">where</span>(is.character) <span class="sc">&amp;</span> <span class="sc">!</span><span class="fu">all_of</span>(<span class="fu">c</span>(<span class="st">&quot;genetic_disorder&quot;</span>, <span class="st">&quot;disorder_subclass&quot;</span>)),</span>
+<span id="cb1-22"><a href="#cb1-22" tabindex="-1"></a>      <span class="sc">~</span> <span class="fu">fct_na_value_to_level</span>(<span class="fu">as.factor</span>(.x), <span class="at">level =</span> <span class="st">&quot;Unknown&quot;</span>)</span>
+<span id="cb1-23"><a href="#cb1-23" tabindex="-1"></a>    ),</span>
+<span id="cb1-24"><a href="#cb1-24" tabindex="-1"></a></span>
+<span id="cb1-25"><a href="#cb1-25" tabindex="-1"></a>    <span class="co"># Variables objetivo como factor (conservando sus NA para su tratamiento posterior)</span></span>
+<span id="cb1-26"><a href="#cb1-26" tabindex="-1"></a>    <span class="at">genetic_disorder =</span> <span class="fu">as.factor</span>(genetic_disorder),</span>
+<span id="cb1-27"><a href="#cb1-27" tabindex="-1"></a>    <span class="at">disorder_subclass =</span> <span class="fu">as.factor</span>(disorder_subclass)</span>
+<span id="cb1-28"><a href="#cb1-28" tabindex="-1"></a>  ) <span class="sc">%&gt;%</span></span>
+<span id="cb1-29"><a href="#cb1-29" tabindex="-1"></a>  <span class="co"># 4. Eliminar SOLO los pacientes que no tienen NI trastorno NI subclase</span></span>
+<span id="cb1-30"><a href="#cb1-30" tabindex="-1"></a>  <span class="fu">filter</span>(<span class="sc">!</span>(<span class="fu">is.na</span>(genetic_disorder) <span class="sc">&amp;</span> <span class="fu">is.na</span>(disorder_subclass)))</span>
+<span id="cb1-31"><a href="#cb1-31" tabindex="-1"></a></span>
+<span id="cb1-32"><a href="#cb1-32" tabindex="-1"></a><span class="co"># Verificación de dimensiones finales: 20.745 filas x 28 columnas</span></span>
+<span id="cb1-33"><a href="#cb1-33" tabindex="-1"></a><span class="fu">dim</span>(datos_pulidos)</span>
+<span id="cb1-34"><a href="#cb1-34" tabindex="-1"></a></span>
+<span id="cb1-35"><a href="#cb1-35" tabindex="-1"></a><span class="co"># Guardar el dataset pulido en formato nativo de R</span></span>
+<span id="cb1-36"><a href="#cb1-36" tabindex="-1"></a><span class="fu">saveRDS</span>(datos_pulidos, <span class="st">&quot;datos_pulidos.rds&quot;</span>)</span></code></pre></div>
 </div>
 </div>
 <div id="procesamiento-analítico-del-dataset-depurado" class="section level2" number="2.3">
@@ -2194,6 +2201,8 @@ Analítico del Dataset depurado</h2>
 <span id="cb2-40"><a href="#cb2-40" tabindex="-1"></a>  <span class="fu">select</span>(<span class="sc">-</span>gd_rec) <span class="sc">%&gt;%</span></span>
 <span id="cb2-41"><a href="#cb2-41" tabindex="-1"></a>  <span class="fu">relocate</span>(mito_etiqueta, mono_etiqueta, multi_etiqueta, carga_genetica, <span class="at">.after =</span> disorder_subclass) <span class="sc">%&gt;%</span></span>
 <span id="cb2-42"><a href="#cb2-42" tabindex="-1"></a>  <span class="fu">droplevels</span>()</span></code></pre></div>
+<p>Ya tenemos nuestros datos limpios para su procesamiento analítico,
+constituidos por <strong>20.745 pacientes × 28 variables</strong></p>
 <p>Se siguieron 4 criterios para el procesamiento analítico del
 Dataset</p>
 <ul>
@@ -2265,9 +2274,9 @@ clases).</li>
 <span id="cb3-3"><a href="#cb3-3" tabindex="-1"></a>  <span class="fu">rename</span>(<span class="at">Familia =</span> Var1, <span class="at">Pacientes =</span> Freq) <span class="sc">%&gt;%</span></span>
 <span id="cb3-4"><a href="#cb3-4" tabindex="-1"></a>  <span class="fu">mutate</span>(<span class="at">Porcentaje =</span> scales<span class="sc">::</span><span class="fu">percent</span>(<span class="fu">round</span>(Pacientes <span class="sc">/</span> <span class="fu">sum</span>(Pacientes), <span class="dv">4</span>)))</span>
 <span id="cb3-5"><a href="#cb3-5" tabindex="-1"></a></span>
-<span id="cb3-6"><a href="#cb3-6" tabindex="-1"></a>knitr<span class="sc">::</span><span class="fu">kable</span>(tabla_cohorte, <span class="at">caption =</span> <span class="st">&quot;Distribución de las 3 familias genéticas en la cohorte consolidada (N = 20.745).&quot;</span>)</span></code></pre></div>
+<span id="cb3-6"><a href="#cb3-6" tabindex="-1"></a>knitr<span class="sc">::</span><span class="fu">kable</span>(tabla_cohorte, <span class="at">caption =</span> <span class="st">&quot;Tabla 6: Distribución de las 3 familias genéticas en la cohorte consolidada (N = 20.745).&quot;</span>)</span></code></pre></div>
 <table>
-<caption>Distribución de las 3 familias genéticas en la cohorte
+<caption>Tabla 6: Distribución de las 3 familias genéticas en la cohorte
 consolidada (N = 20.745).</caption>
 <thead>
 <tr class="header">
@@ -2322,7 +2331,7 @@ consolidada (N = 20.745).</caption>
 ##  Chi-squared test for given probabilities
 ## 
 ## data:  table(gd_pr$genetic_disorder)
-## X-squared = 5407.4, df = 2, p-value &lt; 0.00000000000000022</code></pre>
+## X-squared = 5407.4, df = 2, p-value &lt; 2.2e-16</code></pre>
 <div class="sourceCode" id="cb7"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb7-1"><a href="#cb7-1" tabindex="-1"></a><span class="co"># 2. Distribución de las 9 subclases diagnósticas</span></span>
 <span id="cb7-2"><a href="#cb7-2" tabindex="-1"></a>gd_sub <span class="ot">&lt;-</span> gd_pr <span class="sc">%&gt;%</span> <span class="fu">filter</span>(<span class="sc">!</span><span class="fu">is.na</span>(disorder_subclass)) <span class="sc">%&gt;%</span> <span class="fu">droplevels</span>()</span>
 <span id="cb7-3"><a href="#cb7-3" tabindex="-1"></a>n_sub <span class="ot">&lt;-</span> <span class="fu">nrow</span>(gd_sub)</span>
@@ -2348,7 +2357,7 @@ consolidada (N = 20.745).</caption>
 ##  Chi-squared test for given probabilities
 ## 
 ## data:  table(gd_sub$disorder_subclass)
-## X-squared = 11785, df = 8, p-value &lt; 0.00000000000000022</code></pre>
+## X-squared = 11785, df = 8, p-value &lt; 2.2e-16</code></pre>
 <p>Se rechaza <span class="math inline">\(H_0\)</span> en ambos niveles
 (<span class="math inline">\(\chi^2 = 5407.4\)</span> en familias y
 <span class="math inline">\(\chi^2 = 11785.5\)</span> en subclases,
@@ -2417,10 +2426,10 @@ sobre <code>tr_gd</code>.</p>
 <span id="cb10-33"><a href="#cb10-33" tabindex="-1"></a>knitr<span class="sc">::</span><span class="fu">kable</span>(</span>
 <span id="cb10-34"><a href="#cb10-34" tabindex="-1"></a>  res_chi_mito <span class="sc">%&gt;%</span> <span class="fu">slice_head</span>(<span class="at">n =</span> <span class="dv">8</span>) <span class="sc">%&gt;%</span> <span class="fu">mutate</span>(<span class="at">p_value =</span> <span class="fu">format.pval</span>(p_value, <span class="at">digits =</span> <span class="dv">3</span>, <span class="at">eps =</span> <span class="fl">1e-4</span>)),</span>
 <span id="cb10-35"><a href="#cb10-35" tabindex="-1"></a>  <span class="at">col.names =</span> <span class="fu">c</span>(<span class="st">&quot;Variable categórica&quot;</span>, <span class="st">&quot;X-squared&quot;</span>, <span class="st">&quot;df&quot;</span>, <span class="st">&quot;p-value&quot;</span>),</span>
-<span id="cb10-36"><a href="#cb10-36" tabindex="-1"></a>  <span class="at">caption =</span> <span class="st">&quot;Top 8 pruebas Chi-cuadrado en entrenamiento (80 %): Mitocondrial vs. No Mitocondrial.&quot;</span></span>
+<span id="cb10-36"><a href="#cb10-36" tabindex="-1"></a>  <span class="at">caption =</span> <span class="st">&quot;Tabla 7: Top 8 pruebas Chi-cuadrado en entrenamiento (80 %): Mitocondrial vs. No Mitocondrial.&quot;</span></span>
 <span id="cb10-37"><a href="#cb10-37" tabindex="-1"></a>)</span></code></pre></div>
 <table>
-<caption>Top 8 pruebas Chi-cuadrado en entrenamiento (80 %):
+<caption>Tabla 7: Top 8 pruebas Chi-cuadrado en entrenamiento (80 %):
 Mitocondrial vs. No Mitocondrial.</caption>
 <thead>
 <tr class="header">
@@ -2515,11 +2524,11 @@ Mitocondrial vs. No Mitocondrial.</caption>
 <span id="cb12-14"><a href="#cb12-14" tabindex="-1"></a></span>
 <span id="cb12-15"><a href="#cb12-15" tabindex="-1"></a>knitr<span class="sc">::</span><span class="fu">kable</span>(</span>
 <span id="cb12-16"><a href="#cb12-16" tabindex="-1"></a>  res_t_mito_raw <span class="sc">%&gt;%</span> <span class="fu">select</span>(<span class="sc">-</span>p_num),</span>
-<span id="cb12-17"><a href="#cb12-17" tabindex="-1"></a>  <span class="at">caption =</span> <span class="st">&quot;Pruebas t de Welch en entrenamiento (80 %) para variables numéricas (Mitocondrial vs. No Mitocondrial).&quot;</span></span>
+<span id="cb12-17"><a href="#cb12-17" tabindex="-1"></a>  <span class="at">caption =</span> <span class="st">&quot;Tabla 8: Pruebas t de Welch en entrenamiento (80 %) para variables numéricas (Mitocondrial vs. No Mitocondrial).&quot;</span></span>
 <span id="cb12-18"><a href="#cb12-18" tabindex="-1"></a>)</span></code></pre></div>
 <table>
-<caption>Pruebas t de Welch en entrenamiento (80 %) para variables
-numéricas (Mitocondrial vs. No Mitocondrial).</caption>
+<caption>Tabla 8: Pruebas t de Welch en entrenamiento (80 %) para
+variables numéricas (Mitocondrial vs. No Mitocondrial).</caption>
 <colgroup>
 <col width="53%" />
 <col width="15%" />
@@ -2678,10 +2687,10 @@ y se evalúan fuera de muestra en <code>te_gd</code> (20 %):</p>
 <span id="cb14-37"><a href="#cb14-37" tabindex="-1"></a></span>
 <span id="cb14-38"><a href="#cb14-38" tabindex="-1"></a>knitr<span class="sc">::</span><span class="fu">kable</span>(acc_vals_mito,</span>
 <span id="cb14-39"><a href="#cb14-39" tabindex="-1"></a>             <span class="at">col.names =</span> <span class="fu">c</span>(<span class="st">&quot;Modelo&quot;</span>, <span class="st">&quot;Variables explicativas&quot;</span>, <span class="st">&quot;Precisión (test)&quot;</span>, <span class="st">&quot;AIC (train)&quot;</span>),</span>
-<span id="cb14-40"><a href="#cb14-40" tabindex="-1"></a>             <span class="at">caption =</span> <span class="st">&quot;Comparativa de precisión (test 20 %) y AIC (entrenamiento) — Trastornos Mitocondriales.&quot;</span>)</span></code></pre></div>
+<span id="cb14-40"><a href="#cb14-40" tabindex="-1"></a>             <span class="at">caption =</span> <span class="st">&quot;Tabla 9: Comparativa de precisión (test 20 %) y AIC (entrenamiento) — Trastornos Mitocondriales.&quot;</span>)</span></code></pre></div>
 <table>
-<caption>Comparativa de precisión (test 20 %) y AIC (entrenamiento) —
-Trastornos Mitocondriales.</caption>
+<caption>Tabla 9: Comparativa de precisión (test 20 %) y AIC
+(entrenamiento) — Trastornos Mitocondriales.</caption>
 <colgroup>
 <col width="12%" />
 <col width="46%" />
@@ -2739,9 +2748,9 @@ Trastornos Mitocondriales.</caption>
 <span id="cb15-8"><a href="#cb15-8" tabindex="-1"></a>  <span class="fu">select</span>(term, estimate, p.value, OR, Cambio_pct)</span>
 <span id="cb15-9"><a href="#cb15-9" tabindex="-1"></a></span>
 <span id="cb15-10"><a href="#cb15-10" tabindex="-1"></a>knitr<span class="sc">::</span><span class="fu">kable</span>(or_m4_mito, <span class="at">digits =</span> <span class="dv">4</span>,</span>
-<span id="cb15-11"><a href="#cb15-11" tabindex="-1"></a>             <span class="at">caption =</span> <span class="st">&quot;Coeficientes y Odds Ratios (%) del Modelo 4 con los 4 indicadores hereditarios (Mitocondrial vs. Resto).&quot;</span>)</span></code></pre></div>
+<span id="cb15-11"><a href="#cb15-11" tabindex="-1"></a>             <span class="at">caption =</span> <span class="st">&quot;Tabla 10: Coeficientes y Odds Ratios (%) del Modelo 4 con los 4 indicadores hereditarios (Mitocondrial vs. Resto).&quot;</span>)</span></code></pre></div>
 <table>
-<caption>Coeficientes y Odds Ratios (%) del Modelo 4 con los 4
+<caption>Tabla 10: Coeficientes y Odds Ratios (%) del Modelo 4 con los 4
 indicadores hereditarios (Mitocondrial vs. Resto).</caption>
 <thead>
 <tr class="header">
@@ -2805,9 +2814,9 @@ indicadores hereditarios (Mitocondrial vs. Resto).</caption>
 </tbody>
 </table>
 <div class="sourceCode" id="cb16"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb16-1"><a href="#cb16-1" tabindex="-1"></a>knitr<span class="sc">::</span><span class="fu">kable</span>(<span class="fu">as.data.frame.matrix</span>(e4_mi<span class="sc">$</span>matriz),</span>
-<span id="cb16-2"><a href="#cb16-2" tabindex="-1"></a>             <span class="at">caption =</span> <span class="st">&quot;Matriz de confusión en prueba del Modelo 4 (umbral 0,5).&quot;</span>)</span></code></pre></div>
+<span id="cb16-2"><a href="#cb16-2" tabindex="-1"></a>             <span class="at">caption =</span> <span class="st">&quot;Tabla 11: Matriz de confusión en prueba del Modelo 4 (umbral 0,5).&quot;</span>)</span></code></pre></div>
 <table>
-<caption>Matriz de confusión en prueba del Modelo 4 (umbral
+<caption>Tabla 11: Matriz de confusión en prueba del Modelo 4 (umbral
 0,5).</caption>
 <thead>
 <tr class="header">
@@ -2880,10 +2889,10 @@ indicadores hereditarios separan internamente sus tres patologías:</p>
 <span id="cb17-22"><a href="#cb17-22" tabindex="-1"></a>  <span class="fu">tibble</span>(<span class="at">Variable =</span> v, <span class="at">X_squared =</span> <span class="fu">round</span>(<span class="fu">unname</span>(tst<span class="sc">$</span>statistic), <span class="dv">2</span>),</span>
 <span id="cb17-23"><a href="#cb17-23" tabindex="-1"></a>         <span class="at">df =</span> <span class="fu">as.integer</span>(tst<span class="sc">$</span>parameter), <span class="at">p_value =</span> <span class="fu">formatC</span>(tst<span class="sc">$</span>p.value, <span class="at">format =</span> <span class="st">&quot;e&quot;</span>, <span class="at">digits =</span> <span class="dv">2</span>))</span>
 <span id="cb17-24"><a href="#cb17-24" tabindex="-1"></a>}))</span>
-<span id="cb17-25"><a href="#cb17-25" tabindex="-1"></a>knitr<span class="sc">::</span><span class="fu">kable</span>(chi_sub_mito, <span class="at">caption =</span> <span class="st">&quot;Pruebas Chi-cuadrado (entrenamiento 80 %) de las variables hereditarias entre las 3 subclases mitocondriales.&quot;</span>)</span></code></pre></div>
+<span id="cb17-25"><a href="#cb17-25" tabindex="-1"></a>knitr<span class="sc">::</span><span class="fu">kable</span>(chi_sub_mito, <span class="at">caption =</span> <span class="st">&quot;Tabla 12: Pruebas Chi-cuadrado (entrenamiento 80 %) de las variables hereditarias entre las 3 subclases mitocondriales.&quot;</span>)</span></code></pre></div>
 <table>
-<caption>Pruebas Chi-cuadrado (entrenamiento 80 %) de las variables
-hereditarias entre las 3 subclases mitocondriales.</caption>
+<caption>Tabla 12: Pruebas Chi-cuadrado (entrenamiento 80 %) de las
+variables hereditarias entre las 3 subclases mitocondriales.</caption>
 <thead>
 <tr class="header">
 <th align="left">Variable</th>
@@ -2934,7 +2943,7 @@ hereditarias entre las 3 subclases mitocondriales.</caption>
 ##  Welch Two Sample t-test
 ## 
 ## data:  tr_mi_sub$carga_genetica by tr_mi_sub$es_lhon
-## t = -17.735, df = 564.02, p-value &lt; 0.00000000000000022
+## t = -17.735, df = 564.02, p-value &lt; 2.2e-16
 ## alternative hypothesis: true difference in means between group Otra_Mitocondrial and group LHON is not equal to 0
 ## 95 percent confidence interval:
 ##  -0.8610747 -0.6893628
@@ -2955,10 +2964,10 @@ hereditarias entre las 3 subclases mitocondriales.</caption>
 <span id="cb21-12"><a href="#cb21-12" tabindex="-1"></a>  ) <span class="sc">%&gt;%</span></span>
 <span id="cb21-13"><a href="#cb21-13" tabindex="-1"></a>  <span class="fu">select</span>(term, estimate, p.value, OR, Cambio_pct)</span>
 <span id="cb21-14"><a href="#cb21-14" tabindex="-1"></a></span>
-<span id="cb21-15"><a href="#cb21-15" tabindex="-1"></a>knitr<span class="sc">::</span><span class="fu">kable</span>(or_lhon, <span class="at">digits =</span> <span class="dv">3</span>, <span class="at">caption =</span> <span class="st">&quot;Odds Ratios (%) del GLM binario para LHON frente a Leigh y Miopatía.&quot;</span>)</span></code></pre></div>
+<span id="cb21-15"><a href="#cb21-15" tabindex="-1"></a>knitr<span class="sc">::</span><span class="fu">kable</span>(or_lhon, <span class="at">digits =</span> <span class="dv">3</span>, <span class="at">caption =</span> <span class="st">&quot;Tabla 13: Odds Ratios (%) del GLM binario para LHON frente a Leigh y Miopatía.&quot;</span>)</span></code></pre></div>
 <table>
-<caption>Odds Ratios (%) del GLM binario para LHON frente a Leigh y
-Miopatía.</caption>
+<caption>Tabla 13: Odds Ratios (%) del GLM binario para LHON frente a
+Leigh y Miopatía.</caption>
 <thead>
 <tr class="header">
 <th align="left">term</th>
@@ -3069,10 +3078,10 @@ Independencia: Chi-cuadrado y t-test (Monogénica vs. No Monogénica)</h2>
 <span id="cb23-15"><a href="#cb23-15" tabindex="-1"></a>knitr<span class="sc">::</span><span class="fu">kable</span>(</span>
 <span id="cb23-16"><a href="#cb23-16" tabindex="-1"></a>  res_chi_mono <span class="sc">%&gt;%</span> <span class="fu">slice_head</span>(<span class="at">n =</span> <span class="dv">8</span>) <span class="sc">%&gt;%</span> <span class="fu">mutate</span>(<span class="at">p_value =</span> <span class="fu">format.pval</span>(p_value, <span class="at">digits =</span> <span class="dv">3</span>, <span class="at">eps =</span> <span class="fl">1e-4</span>)),</span>
 <span id="cb23-17"><a href="#cb23-17" tabindex="-1"></a>  <span class="at">col.names =</span> <span class="fu">c</span>(<span class="st">&quot;Variable categórica&quot;</span>, <span class="st">&quot;X-squared&quot;</span>, <span class="st">&quot;df&quot;</span>, <span class="st">&quot;p-value&quot;</span>),</span>
-<span id="cb23-18"><a href="#cb23-18" tabindex="-1"></a>  <span class="at">caption =</span> <span class="st">&quot;Top 8 pruebas Chi-cuadrado: Monogénica vs. No Monogénica.&quot;</span></span>
+<span id="cb23-18"><a href="#cb23-18" tabindex="-1"></a>  <span class="at">caption =</span> <span class="st">&quot;Tabla 14: Top 8 pruebas Chi-cuadrado: Monogénica vs. No Monogénica.&quot;</span></span>
 <span id="cb23-19"><a href="#cb23-19" tabindex="-1"></a>)</span></code></pre></div>
 <table>
-<caption>Top 8 pruebas Chi-cuadrado: Monogénica vs. No
+<caption>Tabla 14: Top 8 pruebas Chi-cuadrado: Monogénica vs. No
 Monogénica.</caption>
 <thead>
 <tr class="header">
@@ -3145,10 +3154,10 @@ Monogénica.</caption>
 <span id="cb24-10"><a href="#cb24-10" tabindex="-1"></a>  )</span>
 <span id="cb24-11"><a href="#cb24-11" tabindex="-1"></a>}))</span>
 <span id="cb24-12"><a href="#cb24-12" tabindex="-1"></a></span>
-<span id="cb24-13"><a href="#cb24-13" tabindex="-1"></a>knitr<span class="sc">::</span><span class="fu">kable</span>(res_t_mono, <span class="at">caption =</span> <span class="st">&quot;Pruebas t de Welch para variables numéricas (Monogénica vs. No Monogénica).&quot;</span>)</span></code></pre></div>
+<span id="cb24-13"><a href="#cb24-13" tabindex="-1"></a>knitr<span class="sc">::</span><span class="fu">kable</span>(res_t_mono, <span class="at">caption =</span> <span class="st">&quot;Tabla 15: Pruebas t de Welch para variables numéricas (Monogénica vs. No Monogénica).&quot;</span>)</span></code></pre></div>
 <table>
-<caption>Pruebas t de Welch para variables numéricas (Monogénica vs. No
-Monogénica).</caption>
+<caption>Tabla 15: Pruebas t de Welch para variables numéricas
+(Monogénica vs. No Monogénica).</caption>
 <colgroup>
 <col width="53%" />
 <col width="15%" />
@@ -3242,10 +3251,10 @@ Incrementales Inter-familiares (Monogénica vs. Resto)</h2>
 <span id="cb25-19"><a href="#cb25-19" tabindex="-1"></a>  <span class="at">acc_05 =</span> scales<span class="sc">::</span><span class="fu">percent</span>(<span class="fu">round</span>(<span class="fu">c</span>(e1_mo<span class="sc">$</span>acc, e2_mo<span class="sc">$</span>acc, e3_mo<span class="sc">$</span>acc, e4_mo<span class="sc">$</span>acc), <span class="dv">3</span>)),</span>
 <span id="cb25-20"><a href="#cb25-20" tabindex="-1"></a>  <span class="at">AIC =</span> <span class="fu">round</span>(<span class="fu">c</span>(e1_mo<span class="sc">$</span>aic, e2_mo<span class="sc">$</span>aic, e3_mo<span class="sc">$</span>aic, e4_mo<span class="sc">$</span>aic), <span class="dv">1</span>)</span>
 <span id="cb25-21"><a href="#cb25-21" tabindex="-1"></a>)</span>
-<span id="cb25-22"><a href="#cb25-22" tabindex="-1"></a>knitr<span class="sc">::</span><span class="fu">kable</span>(acc_vals_mono, <span class="at">caption =</span> <span class="st">&quot;Modelos GLM incrementales (Monogénica vs. No Monogénica, umbral 0,5 en prueba).&quot;</span>)</span></code></pre></div>
+<span id="cb25-22"><a href="#cb25-22" tabindex="-1"></a>knitr<span class="sc">::</span><span class="fu">kable</span>(acc_vals_mono, <span class="at">caption =</span> <span class="st">&quot;Tabla 16: Modelos GLM incrementales (Monogénica vs. No Monogénica, umbral 0,5 en prueba).&quot;</span>)</span></code></pre></div>
 <table>
-<caption>Modelos GLM incrementales (Monogénica vs. No Monogénica, umbral
-0,5 en prueba).</caption>
+<caption>Tabla 16: Modelos GLM incrementales (Monogénica vs. No
+Monogénica, umbral 0,5 en prueba).</caption>
 <thead>
 <tr class="header">
 <th align="left">Modelo</th>
@@ -3282,11 +3291,11 @@ Incrementales Inter-familiares (Monogénica vs. Resto)</h2>
 </tbody>
 </table>
 <div class="sourceCode" id="cb26"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb26-1"><a href="#cb26-1" tabindex="-1"></a>knitr<span class="sc">::</span><span class="fu">kable</span>(<span class="fu">as.data.frame.matrix</span>(e4_mo_prev<span class="sc">$</span>matriz),</span>
-<span id="cb26-2"><a href="#cb26-2" tabindex="-1"></a>             <span class="at">caption =</span> <span class="fu">paste0</span>(<span class="st">&quot;Matriz de confusión en prueba del Modelo 4 con umbral por prevalencia (&quot;</span>,</span>
+<span id="cb26-2"><a href="#cb26-2" tabindex="-1"></a>             <span class="at">caption =</span> <span class="fu">paste0</span>(<span class="st">&quot; Tabla 17: Matriz de confusión en prueba del Modelo 4 con umbral por prevalencia (&quot;</span>,</span>
 <span id="cb26-3"><a href="#cb26-3" tabindex="-1"></a>                              <span class="fu">round</span>(<span class="fu">mean</span>(tr_gd<span class="sc">$</span>mono <span class="sc">==</span> <span class="dv">1</span>), <span class="dv">3</span>), <span class="st">&quot;).&quot;</span>))</span></code></pre></div>
 <table>
-<caption>Matriz de confusión en prueba del Modelo 4 con umbral por
-prevalencia (0.383).</caption>
+<caption>Tabla 17: Matriz de confusión en prueba del Modelo 4 con umbral
+por prevalencia (0.383).</caption>
 <thead>
 <tr class="header">
 <th align="left"></th>
@@ -3343,10 +3352,10 @@ se obtiene una ganancia clara incluso con umbral <code>0,5</code>:</p>
 <span id="cb27-16"><a href="#cb27-16" tabindex="-1"></a>  <span class="fu">tibble</span>(<span class="at">Variable =</span> v, <span class="at">X_squared =</span> <span class="fu">round</span>(<span class="fu">unname</span>(tst<span class="sc">$</span>statistic), <span class="dv">2</span>),</span>
 <span id="cb27-17"><a href="#cb27-17" tabindex="-1"></a>         <span class="at">df =</span> <span class="fu">as.integer</span>(tst<span class="sc">$</span>parameter), <span class="at">p_value =</span> <span class="fu">formatC</span>(tst<span class="sc">$</span>p.value, <span class="at">format =</span> <span class="st">&quot;e&quot;</span>, <span class="at">digits =</span> <span class="dv">2</span>))</span>
 <span id="cb27-18"><a href="#cb27-18" tabindex="-1"></a>}))</span>
-<span id="cb27-19"><a href="#cb27-19" tabindex="-1"></a>knitr<span class="sc">::</span><span class="fu">kable</span>(chi_sub_mono, <span class="at">caption =</span> <span class="st">&quot;Pruebas Chi-cuadrado de los 4 indicadores hereditarios entre las 3 subclases monogénicas.&quot;</span>)</span></code></pre></div>
+<span id="cb27-19"><a href="#cb27-19" tabindex="-1"></a>knitr<span class="sc">::</span><span class="fu">kable</span>(chi_sub_mono, <span class="at">caption =</span> <span class="st">&quot;Tabla 18: Pruebas Chi-cuadrado de los 4 indicadores hereditarios entre las 3 subclases monogénicas.&quot;</span>)</span></code></pre></div>
 <table>
-<caption>Pruebas Chi-cuadrado de los 4 indicadores hereditarios entre
-las 3 subclases monogénicas.</caption>
+<caption>Tabla 18: Pruebas Chi-cuadrado de los 4 indicadores
+hereditarios entre las 3 subclases monogénicas.</caption>
 <thead>
 <tr class="header">
 <th align="left">Variable</th>
@@ -3413,10 +3422,10 @@ las 3 subclases monogénicas.</caption>
 <span id="cb29-22"><a href="#cb29-22" tabindex="-1"></a>  <span class="at">acc =</span> scales<span class="sc">::</span><span class="fu">percent</span>(<span class="fu">round</span>(<span class="fu">c</span>(ec1<span class="sc">$</span>acc, ec2<span class="sc">$</span>acc, ec3<span class="sc">$</span>acc, ec4<span class="sc">$</span>acc), <span class="dv">3</span>)),</span>
 <span id="cb29-23"><a href="#cb29-23" tabindex="-1"></a>  <span class="at">AIC =</span> <span class="fu">round</span>(<span class="fu">c</span>(ec1<span class="sc">$</span>aic, ec2<span class="sc">$</span>aic, ec3<span class="sc">$</span>aic, ec4<span class="sc">$</span>aic), <span class="dv">1</span>)</span>
 <span id="cb29-24"><a href="#cb29-24" tabindex="-1"></a>)</span>
-<span id="cb29-25"><a href="#cb29-25" tabindex="-1"></a>knitr<span class="sc">::</span><span class="fu">kable</span>(tabla_cf, <span class="at">caption =</span> <span class="st">&quot;Evolución de precisión (test 20 %, umbral 0,5) y AIC para Cystic fibrosis vs. Resto Monogénico.&quot;</span>)</span></code></pre></div>
+<span id="cb29-25"><a href="#cb29-25" tabindex="-1"></a>knitr<span class="sc">::</span><span class="fu">kable</span>(tabla_cf, <span class="at">caption =</span> <span class="st">&quot;Tabla 19: Evolución de precisión (test 20 %, umbral 0,5) y AIC para Cystic fibrosis vs. Resto Monogénico.&quot;</span>)</span></code></pre></div>
 <table>
-<caption>Evolución de precisión (test 20 %, umbral 0,5) y AIC para
-Cystic fibrosis vs. Resto Monogénico.</caption>
+<caption>Tabla 19: Evolución de precisión (test 20 %, umbral 0,5) y AIC
+para Cystic fibrosis vs. Resto Monogénico.</caption>
 <thead>
 <tr class="header">
 <th align="left">Modelo</th>
@@ -3460,10 +3469,10 @@ Cystic fibrosis vs. Resto Monogénico.</caption>
 <span id="cb30-6"><a href="#cb30-6" tabindex="-1"></a>  ) <span class="sc">%&gt;%</span></span>
 <span id="cb30-7"><a href="#cb30-7" tabindex="-1"></a>  <span class="fu">select</span>(term, estimate, p.value, OR, Cambio_pct)</span>
 <span id="cb30-8"><a href="#cb30-8" tabindex="-1"></a></span>
-<span id="cb30-9"><a href="#cb30-9" tabindex="-1"></a>knitr<span class="sc">::</span><span class="fu">kable</span>(or_cf4, <span class="at">digits =</span> <span class="dv">3</span>, <span class="at">caption =</span> <span class="st">&quot;Odds Ratios (%) del Modelo 4 para Cystic fibrosis frente a Tay-Sachs y Hemochromatosis.&quot;</span>)</span></code></pre></div>
+<span id="cb30-9"><a href="#cb30-9" tabindex="-1"></a>knitr<span class="sc">::</span><span class="fu">kable</span>(or_cf4, <span class="at">digits =</span> <span class="dv">3</span>, <span class="at">caption =</span> <span class="st">&quot;Tabla 20: Odds Ratios (%) del Modelo 4 para Cystic fibrosis frente a Tay-Sachs y Hemochromatosis.&quot;</span>)</span></code></pre></div>
 <table>
-<caption>Odds Ratios (%) del Modelo 4 para Cystic fibrosis frente a
-Tay-Sachs y Hemochromatosis.</caption>
+<caption>Tabla 20: Odds Ratios (%) del Modelo 4 para Cystic fibrosis
+frente a Tay-Sachs y Hemochromatosis.</caption>
 <thead>
 <tr class="header">
 <th align="left">term</th>
@@ -3525,10 +3534,10 @@ Tay-Sachs y Hemochromatosis.</caption>
 </tr>
 </tbody>
 </table>
-<div class="sourceCode" id="cb31"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb31-1"><a href="#cb31-1" tabindex="-1"></a>knitr<span class="sc">::</span><span class="fu">kable</span>(<span class="fu">as.data.frame.matrix</span>(ec4<span class="sc">$</span>matriz), <span class="at">caption =</span> <span class="st">&quot;Matriz de confusión en prueba del Modelo 4 para Cystic fibrosis (umbral 0,5).&quot;</span>)</span></code></pre></div>
+<div class="sourceCode" id="cb31"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb31-1"><a href="#cb31-1" tabindex="-1"></a>knitr<span class="sc">::</span><span class="fu">kable</span>(<span class="fu">as.data.frame.matrix</span>(ec4<span class="sc">$</span>matriz), <span class="at">caption =</span> <span class="st">&quot;Tabla 21: Matriz de confusión en prueba del Modelo 4 para Cystic fibrosis (umbral 0,5).&quot;</span>)</span></code></pre></div>
 <table>
-<caption>Matriz de confusión en prueba del Modelo 4 para Cystic fibrosis
-(umbral 0,5).</caption>
+<caption>Tabla 21: Matriz de confusión en prueba del Modelo 4 para
+Cystic fibrosis (umbral 0,5).</caption>
 <thead>
 <tr class="header">
 <th align="left"></th>
@@ -3573,11 +3582,11 @@ Tay-Sachs y Hemochromatosis.</caption>
 <span id="cb32-22"><a href="#cb32-22" tabindex="-1"></a>    <span class="at">acc =</span> scales<span class="sc">::</span><span class="fu">percent</span>(<span class="fu">round</span>(<span class="fu">c</span>(ec4<span class="sc">$</span>acc, ev_ts<span class="sc">$</span>acc, ev_hm<span class="sc">$</span>acc, ev_hm_prev<span class="sc">$</span>acc), <span class="dv">3</span>)),</span>
 <span id="cb32-23"><a href="#cb32-23" tabindex="-1"></a>    <span class="at">AIC =</span> <span class="fu">round</span>(<span class="fu">c</span>(ec4<span class="sc">$</span>aic, ev_ts<span class="sc">$</span>aic, ev_hm<span class="sc">$</span>aic, ev_hm<span class="sc">$</span>aic), <span class="dv">1</span>)</span>
 <span id="cb32-24"><a href="#cb32-24" tabindex="-1"></a>  ),</span>
-<span id="cb32-25"><a href="#cb32-25" tabindex="-1"></a>  <span class="at">caption =</span> <span class="st">&quot;Resumen de modelos GLM binarios intrafamiliares en Trastornos Monogénicos (test 20 %).&quot;</span></span>
+<span id="cb32-25"><a href="#cb32-25" tabindex="-1"></a>  <span class="at">caption =</span> <span class="st">&quot;Tabla 22: Resumen de modelos GLM binarios intrafamiliares en Trastornos Monogénicos (test 20 %).&quot;</span></span>
 <span id="cb32-26"><a href="#cb32-26" tabindex="-1"></a>)</span></code></pre></div>
 <table>
-<caption>Resumen de modelos GLM binarios intrafamiliares en Trastornos
-Monogénicos (test 20 %).</caption>
+<caption>Tabla 22: Resumen de modelos GLM binarios intrafamiliares en
+Trastornos Monogénicos (test 20 %).</caption>
 <thead>
 <tr class="header">
 <th align="left">Subclase</th>
@@ -3650,11 +3659,11 @@ genéticas, se aplicó la prueba de independencia <span class="math inline">\(\c
 <span id="cb33-5"><a href="#cb33-5" tabindex="-1"></a>  <span class="fu">kable</span>(</span>
 <span id="cb33-6"><a href="#cb33-6" tabindex="-1"></a>    <span class="at">col.names =</span> <span class="fu">c</span>(<span class="st">&quot;Variable categórica&quot;</span>, <span class="st">&quot;Chi²&quot;</span>, <span class="st">&quot;gl&quot;</span>, <span class="st">&quot;p-valor&quot;</span>),</span>
 <span id="cb33-7"><a href="#cb33-7" tabindex="-1"></a>    <span class="at">align =</span> <span class="fu">c</span>(<span class="st">&quot;l&quot;</span>, <span class="st">&quot;c&quot;</span>, <span class="st">&quot;c&quot;</span>, <span class="st">&quot;c&quot;</span>),</span>
-<span id="cb33-8"><a href="#cb33-8" tabindex="-1"></a>    <span class="at">caption =</span> <span class="st">&quot;Top 10 variables categóricas más asociadas en la prueba Chi² (Multifactorial).&quot;</span></span>
+<span id="cb33-8"><a href="#cb33-8" tabindex="-1"></a>    <span class="at">caption =</span> <span class="st">&quot;Tabla 23: Top 10 variables categóricas más asociadas en la prueba Chi² (Multifactorial).&quot;</span></span>
 <span id="cb33-9"><a href="#cb33-9" tabindex="-1"></a>  )</span></code></pre></div>
 <table>
-<caption>Top 10 variables categóricas más asociadas en la prueba Chi²
-(Multifactorial).</caption>
+<caption>Tabla 23: Top 10 variables categóricas más asociadas en la
+prueba Chi² (Multifactorial).</caption>
 <thead>
 <tr class="header">
 <th align="left">Variable categórica</th>
@@ -3753,11 +3762,11 @@ paternos).</li>
 <span id="cb34-11"><a href="#cb34-11" tabindex="-1"></a>  tabla_carga,</span>
 <span id="cb34-12"><a href="#cb34-12" tabindex="-1"></a>  <span class="at">col.names =</span> <span class="fu">c</span>(<span class="st">&quot;Carga genética (0–4)&quot;</span>, <span class="st">&quot;Total pacientes&quot;</span>, <span class="st">&quot;Casos Multifactorial&quot;</span>, <span class="st">&quot;Prevalencia (%)&quot;</span>),</span>
 <span id="cb34-13"><a href="#cb34-13" tabindex="-1"></a>  <span class="at">align =</span> <span class="st">&quot;c&quot;</span>,</span>
-<span id="cb34-14"><a href="#cb34-14" tabindex="-1"></a>  <span class="at">caption =</span> <span class="st">&quot;Prevalencia de trastornos multifactoriales según la carga hereditaria acumulada.&quot;</span></span>
+<span id="cb34-14"><a href="#cb34-14" tabindex="-1"></a>  <span class="at">caption =</span> <span class="st">&quot;Tabla 24: Prevalencia de trastornos multifactoriales según la carga hereditaria acumulada.&quot;</span></span>
 <span id="cb34-15"><a href="#cb34-15" tabindex="-1"></a>)</span></code></pre></div>
 <table>
-<caption>Prevalencia de trastornos multifactoriales según la carga
-hereditaria acumulada.</caption>
+<caption>Tabla 24: Prevalencia de trastornos multifactoriales según la
+carga hereditaria acumulada.</caption>
 <colgroup>
 <col width="28%" />
 <col width="21%" />
@@ -3894,10 +3903,10 @@ real del trastorno (10.44%)</strong>:</p>
 <span id="cb37-44"><a href="#cb37-44" tabindex="-1"></a></span>
 <span id="cb37-45"><a href="#cb37-45" tabindex="-1"></a><span class="fu">kable</span>(</span>
 <span id="cb37-46"><a href="#cb37-46" tabindex="-1"></a>  <span class="fu">as.data.frame.matrix</span>(matriz_50),</span>
-<span id="cb37-47"><a href="#cb37-47" tabindex="-1"></a>  <span class="at">caption =</span> <span class="st">&quot;Tabla 1: Matriz de confusión del Modelo 2 con umbral estándar (p &gt;= 0,50).&quot;</span></span>
+<span id="cb37-47"><a href="#cb37-47" tabindex="-1"></a>  <span class="at">caption =</span> <span class="st">&quot;Tabla 25: Matriz de confusión del Modelo 2 con umbral estándar (p &gt;= 0,50).&quot;</span></span>
 <span id="cb37-48"><a href="#cb37-48" tabindex="-1"></a>)</span></code></pre></div>
 <table>
-<caption>Tabla 1: Matriz de confusión del Modelo 2 con umbral estándar
+<caption>Tabla 25: Matriz de confusión del Modelo 2 con umbral estándar
 (p &gt;= 0,50).</caption>
 <thead>
 <tr class="header">
@@ -3921,12 +3930,12 @@ real del trastorno (10.44%)</strong>:</p>
 </table>
 <div class="sourceCode" id="cb38"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb38-1"><a href="#cb38-1" tabindex="-1"></a><span class="fu">kable</span>(</span>
 <span id="cb38-2"><a href="#cb38-2" tabindex="-1"></a>  <span class="fu">as.data.frame.matrix</span>(matriz_prev),</span>
-<span id="cb38-3"><a href="#cb38-3" tabindex="-1"></a>  <span class="at">caption =</span> <span class="fu">paste0</span>(<span class="st">&quot;Tabla 2: Matriz de confusión del Modelo 2 con umbral ajustado a la prevalencia (p &gt;= &quot;</span>,</span>
+<span id="cb38-3"><a href="#cb38-3" tabindex="-1"></a>  <span class="at">caption =</span> <span class="fu">paste0</span>(<span class="st">&quot;Tabla 26: Matriz de confusión del Modelo 2 con umbral ajustado a la prevalencia (p &gt;= &quot;</span>,</span>
 <span id="cb38-4"><a href="#cb38-4" tabindex="-1"></a>                   <span class="fu">round</span>(umbral_prev, <span class="dv">3</span>), <span class="st">&quot;).&quot;</span>)</span>
 <span id="cb38-5"><a href="#cb38-5" tabindex="-1"></a>)</span></code></pre></div>
 <table>
-<caption>Tabla 2: Matriz de confusión del Modelo 2 con umbral ajustado a
-la prevalencia (p &gt;= 0.104).</caption>
+<caption>Tabla 26: Matriz de confusión del Modelo 2 con umbral ajustado
+a la prevalencia (p &gt;= 0.104).</caption>
 <thead>
 <tr class="header">
 <th align="left"></th>
@@ -3962,11 +3971,11 @@ la prevalencia (p &gt;= 0.104).</caption>
 <span id="cb39-13"><a href="#cb39-13" tabindex="-1"></a><span class="fu">kable</span>(</span>
 <span id="cb39-14"><a href="#cb39-14" tabindex="-1"></a>  acc_vals_multi,</span>
 <span id="cb39-15"><a href="#cb39-15" tabindex="-1"></a>  <span class="at">align =</span> <span class="fu">c</span>(<span class="st">&quot;l&quot;</span>, <span class="st">&quot;c&quot;</span>, <span class="st">&quot;c&quot;</span>),</span>
-<span id="cb39-16"><a href="#cb39-16" tabindex="-1"></a>  <span class="at">caption =</span> <span class="st">&quot;Comparativa de precisión (Accuracy) y AIC entre modelos GLM y umbrales.&quot;</span></span>
+<span id="cb39-16"><a href="#cb39-16" tabindex="-1"></a>  <span class="at">caption =</span> <span class="st">&quot;Tabla 27: Comparativa de precisión (Accuracy) y AIC entre modelos GLM y umbrales.&quot;</span></span>
 <span id="cb39-17"><a href="#cb39-17" tabindex="-1"></a>)</span></code></pre></div>
 <table>
-<caption>Comparativa de precisión (Accuracy) y AIC entre modelos GLM y
-umbrales.</caption>
+<caption>Tabla 27: Comparativa de precisión (Accuracy) y AIC entre
+modelos GLM y umbrales.</caption>
 <thead>
 <tr class="header">
 <th align="left">Modelo</th>
@@ -4006,8 +4015,8 @@ un trastorno multifactorial en un <strong>66.2 %</strong>
 puntos</strong> respecto al modelo nulo (de 13883.1 a 13371.4),
 demostrando que la carga genética mejora significativamente el
 ajuste.</li>
-<li><strong>Comparativa de umbrales (Tabla 1 vs. Tabla 2):</strong> Con
-el umbral clásico de <strong>0,50</strong> (Tabla 1), la precisión
+<li><strong>Comparativa de umbrales (Tabla 25 vs. Tabla 26):</strong>
+Con el umbral clásico de <strong>0,50</strong> (Tabla 1), la precisión
 global es del <strong>89.56%</strong>, pero ningún paciente supera ese
 corte y no se detecta ningún caso positivo (<code>0</code> verdaderos
 positivos). Al ajustar el umbral a la prevalencia poblacional de
@@ -4060,11 +4069,11 @@ familiar diferenciados entre patologías.</li>
 <span id="cb40-26"><a href="#cb40-26" tabindex="-1"></a>  tabla_sub_ancha,</span>
 <span id="cb40-27"><a href="#cb40-27" tabindex="-1"></a>  <span class="at">col.names =</span> <span class="fu">c</span>(<span class="st">&quot;Carga genética (0–4)&quot;</span>, <span class="st">&quot;Total subgrupo&quot;</span>, <span class="st">&quot;Alzheimer&#39;s&quot;</span>, <span class="st">&quot;Cancer&quot;</span>, <span class="st">&quot;Diabetes&quot;</span>),</span>
 <span id="cb40-28"><a href="#cb40-28" tabindex="-1"></a>  <span class="at">align =</span> <span class="st">&quot;c&quot;</span>,</span>
-<span id="cb40-29"><a href="#cb40-29" tabindex="-1"></a>  <span class="at">caption =</span> <span class="st">&quot;Distribución de subclases multifactoriales según la carga hereditaria acumulada.&quot;</span></span>
+<span id="cb40-29"><a href="#cb40-29" tabindex="-1"></a>  <span class="at">caption =</span> <span class="st">&quot;Tabla 28: Distribución de subclases multifactoriales según la carga hereditaria acumulada.&quot;</span></span>
 <span id="cb40-30"><a href="#cb40-30" tabindex="-1"></a>)</span></code></pre></div>
 <table>
-<caption>Distribución de subclases multifactoriales según la carga
-hereditaria acumulada.</caption>
+<caption>Tabla 28: Distribución de subclases multifactoriales según la
+carga hereditaria acumulada.</caption>
 <colgroup>
 <col width="28%" />
 <col width="20%" />
@@ -4233,10 +4242,10 @@ de 3 Familias y 9 Subclases</h2>
 <span id="cb43-27"><a href="#cb43-27" tabindex="-1"></a></span>
 <span id="cb43-28"><a href="#cb43-28" tabindex="-1"></a>mat_3fam <span class="ot">&lt;-</span> <span class="fu">table</span>(<span class="at">Observado =</span> fam_real_3, <span class="at">Predicho =</span> pred_3fam)</span>
 <span id="cb43-29"><a href="#cb43-29" tabindex="-1"></a>knitr<span class="sc">::</span><span class="fu">kable</span>(<span class="fu">as.data.frame.matrix</span>(mat_3fam),</span>
-<span id="cb43-30"><a href="#cb43-30" tabindex="-1"></a>             <span class="at">caption =</span> <span class="st">&quot;Matriz de confusión global de 3 familias en prueba (test 20 %).&quot;</span>)</span></code></pre></div>
+<span id="cb43-30"><a href="#cb43-30" tabindex="-1"></a>             <span class="at">caption =</span> <span class="st">&quot;Tabla 29: Matriz de confusión global de 3 familias en prueba (test 20 %).&quot;</span>)</span></code></pre></div>
 <table>
-<caption>Matriz de confusión global de 3 familias en prueba (test 20
-%).</caption>
+<caption>Tabla 29: Matriz de confusión global de 3 familias en prueba
+(test 20 %).</caption>
 <thead>
 <tr class="header">
 <th align="left"></th>
@@ -4307,10 +4316,10 @@ de 3 Familias y 9 Subclases</h2>
 <span id="cb44-39"><a href="#cb44-39" tabindex="-1"></a>    <span class="at">Precision_GLM =</span> scales<span class="sc">::</span><span class="fu">percent</span>(<span class="fu">round</span>(<span class="fu">c</span>(acc_3fam, acc_3fam_deriv, acc_9sub), <span class="dv">4</span>))</span>
 <span id="cb44-40"><a href="#cb44-40" tabindex="-1"></a>  ),</span>
 <span id="cb44-41"><a href="#cb44-41" tabindex="-1"></a>  <span class="at">col.names =</span> <span class="fu">c</span>(<span class="st">&quot;Nivel predictivo (test 20 %)&quot;</span>, <span class="st">&quot;Precisión Baseline&quot;</span>, <span class="st">&quot;Precisión GLM&quot;</span>),</span>
-<span id="cb44-42"><a href="#cb44-42" tabindex="-1"></a>  <span class="at">caption =</span> <span class="st">&quot;Rendimiento global en validación independiente (80/20).&quot;</span></span>
+<span id="cb44-42"><a href="#cb44-42" tabindex="-1"></a>  <span class="at">caption =</span> <span class="st">&quot;Tabla 30: Rendimiento global en validación independiente (80/20).&quot;</span></span>
 <span id="cb44-43"><a href="#cb44-43" tabindex="-1"></a>)</span></code></pre></div>
 <table>
-<caption>Rendimiento global en validación independiente
+<caption>Tabla 30: Rendimiento global en validación independiente
 (80/20).</caption>
 <colgroup>
 <col width="52%" />
@@ -4345,9 +4354,10 @@ de 3 Familias y 9 Subclases</h2>
 <div class="sourceCode" id="cb45"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb45-1"><a href="#cb45-1" tabindex="-1"></a><span class="co"># Matriz de confusión 9x9 en tabla</span></span>
 <span id="cb45-2"><a href="#cb45-2" tabindex="-1"></a>mat_9 <span class="ot">&lt;-</span> <span class="fu">table</span>(<span class="at">Observado =</span> te_9<span class="sc">$</span>disorder_subclass, <span class="at">Predicho =</span> pred_9sub)</span>
 <span id="cb45-3"><a href="#cb45-3" tabindex="-1"></a>knitr<span class="sc">::</span><span class="fu">kable</span>(<span class="fu">as.data.frame.matrix</span>(mat_9),</span>
-<span id="cb45-4"><a href="#cb45-4" tabindex="-1"></a>             <span class="at">caption =</span> <span class="st">&quot;Matriz de confusión global 9×9 en prueba (test 20 %).&quot;</span>)</span></code></pre></div>
+<span id="cb45-4"><a href="#cb45-4" tabindex="-1"></a>             <span class="at">caption =</span> <span class="st">&quot;Tabla 31: Matriz de confusión global 9×9 en prueba (test 20 %).&quot;</span>)</span></code></pre></div>
 <table style="width:100%;">
-<caption>Matriz de confusión global 9×9 en prueba (test 20 %).</caption>
+<caption>Tabla 31: Matriz de confusión global 9×9 en prueba (test 20
+%).</caption>
 <colgroup>
 <col width="19%" />
 <col width="8%" />
@@ -4553,10 +4563,10 @@ esperado bajo independencia.</li>
 <span id="cb47-8"><a href="#cb47-8" tabindex="-1"></a><span class="co"># Tabla de contingencia Familia real vs. Familia predicha en los errores</span></span>
 <span id="cb47-9"><a href="#cb47-9" tabindex="-1"></a>tab_err_fam <span class="ot">&lt;-</span> <span class="fu">table</span>(<span class="at">Observado =</span> errores<span class="sc">$</span>fam_real, <span class="at">Predicho =</span> errores<span class="sc">$</span>fam_pred)</span>
 <span id="cb47-10"><a href="#cb47-10" tabindex="-1"></a>knitr<span class="sc">::</span><span class="fu">kable</span>(<span class="fu">as.data.frame.matrix</span>(tab_err_fam),</span>
-<span id="cb47-11"><a href="#cb47-11" tabindex="-1"></a>             <span class="at">caption =</span> <span class="st">&quot;Errores del clasificador de 9 subclases: familia real frente a familia predicha.&quot;</span>)</span></code></pre></div>
+<span id="cb47-11"><a href="#cb47-11" tabindex="-1"></a>             <span class="at">caption =</span> <span class="st">&quot;Tabla 32: Errores del clasificador de 9 subclases: familia real frente a familia predicha.&quot;</span>)</span></code></pre></div>
 <table>
-<caption>Errores del clasificador de 9 subclases: familia real frente a
-familia predicha.</caption>
+<caption>Tabla 32: Errores del clasificador de 9 subclases: familia real
+frente a familia predicha.</caption>
 <thead>
 <tr class="header">
 <th align="left"></th>
@@ -4630,11 +4640,11 @@ familia predicha.</caption>
 <span id="cb49-34"><a href="#cb49-34" tabindex="-1"></a>    <span class="at">p_value =</span> he4_pval_txt</span>
 <span id="cb49-35"><a href="#cb49-35" tabindex="-1"></a>  ),</span>
 <span id="cb49-36"><a href="#cb49-36" tabindex="-1"></a>  <span class="at">col.names =</span> <span class="fu">c</span>(<span class="st">&quot;Errores totales&quot;</span>, <span class="st">&quot;Intrafamiliares observados&quot;</span>, <span class="st">&quot;Esperado bajo independencia&quot;</span>, <span class="st">&quot;X-squared&quot;</span>, <span class="st">&quot;p-value&quot;</span>),</span>
-<span id="cb49-37"><a href="#cb49-37" tabindex="-1"></a>  <span class="at">caption =</span> <span class="st">&quot;Resumen del contraste Chi-cuadrado de independencia para H_E4.&quot;</span></span>
+<span id="cb49-37"><a href="#cb49-37" tabindex="-1"></a>  <span class="at">caption =</span> <span class="st">&quot;Tabla 33: Resumen del contraste Chi-cuadrado de independencia para H_E4.&quot;</span></span>
 <span id="cb49-38"><a href="#cb49-38" tabindex="-1"></a>)</span></code></pre></div>
 <table>
-<caption>Resumen del contraste Chi-cuadrado de independencia para
-H_E4.</caption>
+<caption>Tabla 33: Resumen del contraste Chi-cuadrado de independencia
+para H_E4.</caption>
 <colgroup>
 <col width="17%" />
 <col width="30%" />
@@ -4678,6 +4688,7 @@ una verdadera estructura jerárquica aprendida por el modelo.</p>
 <h1><span class="header-section-number">8</span> Síntesis Final y
 Balance de Hipótesis</h1>
 <table>
+<caption>Tabla 34: Resumen final y resultado de hipótesis</caption>
 <colgroup>
 <col width="33%" />
 <col width="33%" />

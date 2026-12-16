@@ -47,33 +47,38 @@ knitr::opts_chunk$set(
   fig.height = 4.8,
   dpi = 150
 )
-options(scipen = 999)
+options(scipen = 4)
 ```
 
-```{r cargar_librerias, include=FALSE}
+```{r cargar_librerias y Dataset original, include=FALSE}
 library(dplyr)
 library(tidyr)
 library(ggplot2)
 library(scales)
 library(knitr)
 library(janitor)
+library(readr)
+
+# Cargar el dataset original (train) y normalizar nombres de columnas
+datos_raw <- read_csv("data/raw/train_genetic_disorders.csv", na = c("", "NA", "-")) %>%
+  clean_names()
 ```
 
 # Introducción y Diseño Metodológico
 
 Un **trastorno genético** es una afección médica originada por mutaciones en el ADN o alteraciones en el número y la estructura de los cromosomas; muchas de estas patologías hereditarias están vinculadas directamente a variantes génicas que a menudo pasan desapercibidas en etapas tempranas. En un contexto de crecimiento demográfico en el que se registra una carga creciente de enfermedades de base genética, la falta de concienciación sobre el diagnóstico precoz dificulta la intervención clínica oportuna. Dado que numerosos trastornos presentan un impacto severo o letal en la población pediátrica, resulta fundamental impulsar el **cribado genético temprano y prenatal** para respaldar decisiones orientadas a la prevención, la detección presintomática y el tratamiento dirigido.
 
-En este estudio se analiza una cohorte depurada de **20.745 pacientes pediátricos** (`datos_pulidos.rds`), clasificados en **3 familias genéticas** (*Mitochondrial*, *Single-gene* y *Multifactorial*) y **9 subclases diagnósticas**.
+En este estudio se parte de una cohorte original de **`r format(nrow(datos_raw), big.mark = ".")` registros pediátricos** (`train_genetic_disorder.csv`), clasificados en **`r n_distinct(datos_raw$Genetic.Disorder, na.rm = TRUE)` familias genéticas** (*Mitochondrial*, *Single-gene* y *Multifactorial*) y **`r n_distinct(datos_raw$Disorder.Subclass, na.rm = TRUE)` subclases diagnósticas**, sobre la que posteriormente se aplicará un proceso de depuración.
 
 # Limpieza de Datos, Procesamiento y Planteamiento de Hipótesis
 
 ## Justificación del Uso del Dataset `train`
 
-El conjunto de datos original del estudio se distribuye en dos archivos (`train` y `test`). Para este proyecto se trabaja exclusivamente con el conjunto **`train`** (`train_genetic_disordersR.csv`), dado que el archivo `test` original **carece de las variables objetivo** (`genetic_disorder` y `disorder_subclass`) y está destinado únicamente a generar predicciones ciegas de competición. Sin etiquetas diagnósticas reales no es posible ejecutar pruebas estadísticas concluyentes.
+El conjunto de datos original del estudio se distribuía en dos archivos (`train` y `test`). Pero para este proyecto se trabaja exclusivamente con el conjunto **`train`** (`train_genetic_disordersR.csv`), dado que el archivo `test` original **carece de las variables objetivo** (`genetic_disorder` y `disorder_subclass`) y está destinado únicamente a generar predicciones ciegas de competición. Sin etiquetas diagnósticas reales no es posible ejecutar pruebas estadísticas concluyentes.
 
 ## Limpieza de Datos y Criterios de Exclusión de Variables {.tabset .tabset-pills}
 
-Para garantizar el rigor clínico y la interpretabilidad biológica del estudio, se depuraron las **45 variables originales** del dataset `train` excluyendo 17 columnas:
+Para garantizar el rigor clínico y la interpretabilidad biológica del estudio, se depuraron las **`r ncol(datos_raw)` variables originales** del dataset `train` excluyendo 17 columnas:
 
 * **Identificadores y datos administrativos sin valor biológico (7 variables):** códigos de paciente (`patient_id`), nombres propios (`patient_first_name`, `family_name`), apellidos paternos (`fathers_name`), nombres o direcciones de centros hospitalarios (`institute_name`, `location_of_institute`) y registros de consentimiento (`parental_consent`).
 * **Variables sin anotación clínica especificada (`Symptom 1–5`) y variables de varianza cero (`Test 1–5`):** aunque los indicadores sintomáticos anonimizados concentran un peso estadístico elevado en entornos de competición, carecen de definición médica explícita y no permiten formular ni contrastar hipótesis fisiopatológicas interpretables.
@@ -86,9 +91,11 @@ De forma complementaria, se aplicaron transformaciones sobre la tabla de datos, 
 
 * **Filtrado de objetivos vacíos:**  Eliminación exclusiva de los registros sin diagnóstico en ninguna de las dos variables objetivo (`is.na(genetic_disorder) & is.na(disorder_subclass)`), descartando las filas vacías y los 266 pacientes sin etiqueta.
 
-Conseguimos asi el Dataset con los datos pulido, constituido por**20.745 pacientes × 28 variables** (`datos_pulidos.rds`):
+Conseguimos asi el Dataset con los datos pulido (`datos_pulidos.rds`):
 
 ### Variables Objetivo
+
+: Tabla 1: Descripción de las variables objetivo del estudio.
 
 | Variable en R | Tipo | Valores / Categorías | Descripción clínica |
 | :--- | :--- | :--- | :--- |
@@ -96,6 +103,8 @@ Conseguimos asi el Dataset con los datos pulido, constituido por**20.745 pacient
 | `disorder_subclass` | Categórica (9) | *Leigh syndrome*, *Mitochondrial myopathy*, *Cystic fibrosis*, *Tay-Sachs*, *Diabetes*, *Hemochromatosis*, *LHON*, *Alzheimer's*, *Cancer* | Patología específica diagnosticada (diana secundaria del estudio). |
 
 ### Herencia Genética
+
+: Tabla 2: Descripción de los indicadores de herencia genética.
 
 | Variable en R | Tipo | Valores / Categorías | Descripción clínica |
 | :--- | :--- | :--- | :--- |
@@ -106,6 +115,8 @@ Conseguimos asi el Dataset con los datos pulido, constituido por**20.745 pacient
 
 ### Analítica Sanguínea
 
+: Tabla 3: Descripción de las variables de analítica sanguínea.
+
 | Variable en R | Tipo | Valores / Rango | Descripción clínica |
 | :--- | :--- | :--- | :--- |
 | `blood_cell_count_mc_l` | Numérica | Continua (mcL) | Recuento de glóbulos rojos (eritrocitos) por microlitro de sangre. |
@@ -113,6 +124,8 @@ Conseguimos asi el Dataset con los datos pulido, constituido por**20.745 pacient
 | `blood_test_result` | Categórica | `normal`, `slightly abnormal`, `abnormal`, `inconclusive`, `Unknown` | Valoración clínica global del hemograma de laboratorio. |
 
 ### Constantes y Clínica
+
+: Tabla 4: Descripción de las constantes vitales y variables clínicas.
 
 | Variable en R | Tipo | Valores / Categorías | Descripción clínica |
 | :--- | :--- | :--- | :--- |
@@ -127,6 +140,8 @@ Conseguimos asi el Dataset con los datos pulido, constituido por**20.745 pacient
 | `autopsy_shows_birth_defect_if_applicable`\* | Categórica | `Yes`, `No`, `None`, `Not applicable`, `Unknown` | Hallazgo en autopsia (excluida de modelos presintomáticos). |
 
 ### Antecedentes Prenatales
+
+: Tabla 5: Descripción de los antecedentes prenatales y parentales.
 
 | Variable en R | Tipo | Valores / Rango | Descripción clínica |
 | :--- | :--- | :--- | :--- |
@@ -146,11 +161,6 @@ A continuación se documenta el script reproducible de limpieza (`Limpieza_de_DA
 
 
 ```{r limpieza_dataset_original, eval=FALSE}
-
-# 1. Cargar el dataset original (train) y normalizar nombres de columnas
-datos_raw <- read_csv("data/raw/train_genetic_disorders.csv", na = c("", "NA", "-")) %>%
-  clean_names()
-
 # 2. Eliminar variables administrativas, de varianza cero y síntomas anonimizados
 datos_pulidos <- datos_raw %>%
   select(
@@ -236,6 +246,7 @@ gd_pr <- gd_raw %>%
   droplevels()
 
 ```
+Ya tenemos nuestros datos limpios para su procesamiento analítico, constituidos por **`r format(nrow(gd_raw), big.mark = ".", decimal.mark = ",")` pacientes × `r ncol(gd_raw)` variables**
 
 Se siguieron 4 criterios para el procesamiento analítico del Dataset
 
@@ -271,7 +282,7 @@ tabla_cohorte <- as.data.frame(table(gd_pr$genetic_disorder)) %>%
   rename(Familia = Var1, Pacientes = Freq) %>%
   mutate(Porcentaje = scales::percent(round(Pacientes / sum(Pacientes), 4)))
 
-knitr::kable(tabla_cohorte, caption = "Distribución de las 3 familias genéticas en la cohorte consolidada (N = 20.745).")
+knitr::kable(tabla_cohorte, caption = "Tabla 6: Distribución de las 3 familias genéticas en la cohorte consolidada (N = 20.745).")
 
 # 1. Distribución de las 3 familias genéticas
 n_fam <- nrow(gd_pr)
@@ -370,7 +381,7 @@ res_chi_mito <- bind_rows(lapply(vars_cat, function(v) {
 knitr::kable(
   res_chi_mito %>% slice_head(n = 8) %>% mutate(p_value = format.pval(p_value, digits = 3, eps = 1e-4)),
   col.names = c("Variable categórica", "X-squared", "df", "p-value"),
-  caption = "Top 8 pruebas Chi-cuadrado en entrenamiento (80 %): Mitocondrial vs. No Mitocondrial."
+  caption = "Tabla 7: Top 8 pruebas Chi-cuadrado en entrenamiento (80 %): Mitocondrial vs. No Mitocondrial."
 )
 
 # Diferencias absolutas en puntos porcentuales de 'Yes' para las variables maternas de H_E1 (en tr_gd)
@@ -407,7 +418,7 @@ res_t_mito_raw <- bind_rows(lapply(vars_num, function(v) {
 
 knitr::kable(
   res_t_mito_raw %>% select(-p_num),
-  caption = "Pruebas t de Welch en entrenamiento (80 %) para variables numéricas (Mitocondrial vs. No Mitocondrial)."
+  caption = "Tabla 8: Pruebas t de Welch en entrenamiento (80 %) para variables numéricas (Mitocondrial vs. No Mitocondrial)."
 )
 
 # Guardar métricas del t-test de carga_genetica para comentario en texto
@@ -475,7 +486,7 @@ acc_vals_mito <- tibble(
 
 knitr::kable(acc_vals_mito,
              col.names = c("Modelo", "Variables explicativas", "Precisión (test)", "AIC (train)"),
-             caption = "Comparativa de precisión (test 20 %) y AIC (entrenamiento) — Trastornos Mitocondriales.")
+             caption = "Tabla 9: Comparativa de precisión (test 20 %) y AIC (entrenamiento) — Trastornos Mitocondriales.")
 
 # Coeficientes y Odds Ratios porcentuales del Modelo 4 (con ambas variables maternas de H_E1)
 or_m4_mito <- broom::tidy(m4_mito) %>%
@@ -487,9 +498,9 @@ or_m4_mito <- broom::tidy(m4_mito) %>%
   select(term, estimate, p.value, OR, Cambio_pct)
 
 knitr::kable(or_m4_mito, digits = 4,
-             caption = "Coeficientes y Odds Ratios (%) del Modelo 4 con los 4 indicadores hereditarios (Mitocondrial vs. Resto).")
+             caption = "Tabla 10: Coeficientes y Odds Ratios (%) del Modelo 4 con los 4 indicadores hereditarios (Mitocondrial vs. Resto).")
 knitr::kable(as.data.frame.matrix(e4_mi$matriz),
-             caption = "Matriz de confusión en prueba del Modelo 4 (umbral 0,5).")
+             caption = "Tabla 11: Matriz de confusión en prueba del Modelo 4 (umbral 0,5).")
 ```
 
 **Interpretación frente a $H_{E1}$:**
@@ -526,7 +537,7 @@ chi_sub_mito <- bind_rows(lapply(vars_her, function(v) {
   tibble(Variable = v, X_squared = round(unname(tst$statistic), 2),
          df = as.integer(tst$parameter), p_value = formatC(tst$p.value, format = "e", digits = 2))
 }))
-knitr::kable(chi_sub_mito, caption = "Pruebas Chi-cuadrado (entrenamiento 80 %) de las variables hereditarias entre las 3 subclases mitocondriales.")
+knitr::kable(chi_sub_mito, caption = "Tabla 12: Pruebas Chi-cuadrado (entrenamiento 80 %) de las variables hereditarias entre las 3 subclases mitocondriales.")
 
 tr_mi_sub %>%
   ggplot(aes(x = disorder_subclass, fill = genes_in_mothers_side)) +
@@ -554,7 +565,7 @@ or_lhon <- broom::tidy(mod_lhon) %>%
   ) %>%
   select(term, estimate, p.value, OR, Cambio_pct)
 
-knitr::kable(or_lhon, digits = 3, caption = "Odds Ratios (%) del GLM binario para LHON frente a Leigh y Miopatía.")
+knitr::kable(or_lhon, digits = 3, caption = "Tabla 13: Odds Ratios (%) del GLM binario para LHON frente a Leigh y Miopatía.")
 
 ev_lhon_05   <- eval_glm(mod_lhon, te_mi_sub, "es_lhon", "LHON", "Otra_Mitocondrial", umbral = 0.5)
 ev_lhon_prev <- eval_glm(mod_lhon, te_mi_sub, "es_lhon", "LHON", "Otra_Mitocondrial",
@@ -589,7 +600,7 @@ res_chi_mono <- bind_rows(lapply(vars_cat, function(v) {
 knitr::kable(
   res_chi_mono %>% slice_head(n = 8) %>% mutate(p_value = format.pval(p_value, digits = 3, eps = 1e-4)),
   col.names = c("Variable categórica", "X-squared", "df", "p-value"),
-  caption = "Top 8 pruebas Chi-cuadrado: Monogénica vs. No Monogénica."
+  caption = "Tabla 14: Top 8 pruebas Chi-cuadrado: Monogénica vs. No Monogénica."
 )
 
 res_t_mono <- bind_rows(lapply(vars_num, function(v) {
@@ -604,7 +615,7 @@ res_t_mono <- bind_rows(lapply(vars_num, function(v) {
   )
 }))
 
-knitr::kable(res_t_mono, caption = "Pruebas t de Welch para variables numéricas (Monogénica vs. No Monogénica).")
+knitr::kable(res_t_mono, caption = "Tabla 15: Pruebas t de Welch para variables numéricas (Monogénica vs. No Monogénica).")
 ```
 
 ## Modelos GLM Incrementales Inter-familiares (Monogénica vs. Resto)
@@ -631,9 +642,9 @@ acc_vals_mono <- tibble(
   acc_05 = scales::percent(round(c(e1_mo$acc, e2_mo$acc, e3_mo$acc, e4_mo$acc), 3)),
   AIC = round(c(e1_mo$aic, e2_mo$aic, e3_mo$aic, e4_mo$aic), 1)
 )
-knitr::kable(acc_vals_mono, caption = "Modelos GLM incrementales (Monogénica vs. No Monogénica, umbral 0,5 en prueba).")
+knitr::kable(acc_vals_mono, caption = "Tabla 16: Modelos GLM incrementales (Monogénica vs. No Monogénica, umbral 0,5 en prueba).")
 knitr::kable(as.data.frame.matrix(e4_mo_prev$matriz),
-             caption = paste0("Matriz de confusión en prueba del Modelo 4 con umbral por prevalencia (",
+             caption = paste0(" Tabla 17: Matriz de confusión en prueba del Modelo 4 con umbral por prevalencia (",
                               round(mean(tr_gd$mono == 1), 3), ")."))
 ```
 
@@ -662,7 +673,7 @@ chi_sub_mono <- bind_rows(lapply(vars_her, function(v) {
   tibble(Variable = v, X_squared = round(unname(tst$statistic), 2),
          df = as.integer(tst$parameter), p_value = formatC(tst$p.value, format = "e", digits = 2))
 }))
-knitr::kable(chi_sub_mono, caption = "Pruebas Chi-cuadrado de los 4 indicadores hereditarios entre las 3 subclases monogénicas.")
+knitr::kable(chi_sub_mono, caption = "Tabla 18: Pruebas Chi-cuadrado de los 4 indicadores hereditarios entre las 3 subclases monogénicas.")
 
 solo_mono %>%
   ggplot(aes(x = disorder_subclass, fill = genes_in_mothers_side)) +
@@ -695,7 +706,7 @@ tabla_cf <- tibble(
   acc = scales::percent(round(c(ec1$acc, ec2$acc, ec3$acc, ec4$acc), 3)),
   AIC = round(c(ec1$aic, ec2$aic, ec3$aic, ec4$aic), 1)
 )
-knitr::kable(tabla_cf, caption = "Evolución de precisión (test 20 %, umbral 0,5) y AIC para Cystic fibrosis vs. Resto Monogénico.")
+knitr::kable(tabla_cf, caption = "Tabla 19: Evolución de precisión (test 20 %, umbral 0,5) y AIC para Cystic fibrosis vs. Resto Monogénico.")
 
 or_cf4 <- broom::tidy(cf4) %>%
   mutate(
@@ -705,8 +716,8 @@ or_cf4 <- broom::tidy(cf4) %>%
   ) %>%
   select(term, estimate, p.value, OR, Cambio_pct)
 
-knitr::kable(or_cf4, digits = 3, caption = "Odds Ratios (%) del Modelo 4 para Cystic fibrosis frente a Tay-Sachs y Hemochromatosis.")
-knitr::kable(as.data.frame.matrix(ec4$matriz), caption = "Matriz de confusión en prueba del Modelo 4 para Cystic fibrosis (umbral 0,5).")
+knitr::kable(or_cf4, digits = 3, caption = "Tabla 20: Odds Ratios (%) del Modelo 4 para Cystic fibrosis frente a Tay-Sachs y Hemochromatosis.")
+knitr::kable(as.data.frame.matrix(ec4$matriz), caption = "Tabla 21: Matriz de confusión en prueba del Modelo 4 para Cystic fibrosis (umbral 0,5).")
 
 # Modelos binarios equivalentes para Tay-Sachs y Hemochromatosis
 ts4 <- glm(es_ts ~ genes_in_mothers_side + inherited_from_father + maternal_gene + paternal_gene,
@@ -732,7 +743,7 @@ knitr::kable(
     acc = scales::percent(round(c(ec4$acc, ev_ts$acc, ev_hm$acc, ev_hm_prev$acc), 3)),
     AIC = round(c(ec4$aic, ev_ts$aic, ev_hm$aic, ev_hm$aic), 1)
   ),
-  caption = "Resumen de modelos GLM binarios intrafamiliares en Trastornos Monogénicos (test 20 %)."
+  caption = "Tabla 22: Resumen de modelos GLM binarios intrafamiliares en Trastornos Monogénicos (test 20 %)."
 )
 ```
 
@@ -820,7 +831,7 @@ res_chi_multi %>%
   kable(
     col.names = c("Variable categórica", "Chi²", "gl", "p-valor"),
     align = c("l", "c", "c", "c"),
-    caption = "Top 10 variables categóricas más asociadas en la prueba Chi² (Multifactorial)."
+    caption = "Tabla 23: Top 10 variables categóricas más asociadas en la prueba Chi² (Multifactorial)."
   )
 ```
 
@@ -843,7 +854,7 @@ kable(
   tabla_carga,
   col.names = c("Carga genética (0–4)", "Total pacientes", "Casos Multifactorial", "Prevalencia (%)"),
   align = "c",
-  caption = "Prevalencia de trastornos multifactoriales según la carga hereditaria acumulada."
+  caption = "Tabla 24: Prevalencia de trastornos multifactoriales según la carga hereditaria acumulada."
 )
 
 # Gráfico de barras + línea de tendencia, para visualizar el gradiente poligénico
@@ -920,12 +931,12 @@ espec_prev <- matriz_prev["No Multifactorial", "No Multifactorial"] / sum(matriz
 
 kable(
   as.data.frame.matrix(matriz_50),
-  caption = "Tabla 1: Matriz de confusión del Modelo 2 con umbral estándar (p >= 0,50)."
+  caption = "Tabla 25: Matriz de confusión del Modelo 2 con umbral estándar (p >= 0,50)."
 )
 
 kable(
   as.data.frame.matrix(matriz_prev),
-  caption = paste0("Tabla 2: Matriz de confusión del Modelo 2 con umbral ajustado a la prevalencia (p >= ",
+  caption = paste0("Tabla 26: Matriz de confusión del Modelo 2 con umbral ajustado a la prevalencia (p >= ",
                    round(umbral_prev, 3), ").")
 )
 
@@ -944,14 +955,14 @@ acc_vals_multi <- tibble(
 kable(
   acc_vals_multi,
   align = c("l", "c", "c"),
-  caption = "Comparativa de precisión (Accuracy) y AIC entre modelos GLM y umbrales."
+  caption = "Tabla 27: Comparativa de precisión (Accuracy) y AIC entre modelos GLM y umbrales."
 )
 ```
 
 **Interpretación del modelo:**
 
 - **Impacto estadístico (*Odds Ratio* y AIC):** Cada factor hereditario adicional aumenta las *odds* de padecer un trastorno multifactorial en un **`r round(or2_multi, 1)` %** (`p < 0,001`), y el **AIC se reduce en `r round(aic0_multi - aic2_multi, 1)` puntos** respecto al modelo nulo (de `r round(aic0_multi, 1)` a `r round(aic2_multi, 1)`), demostrando que la carga genética mejora significativamente el ajuste.
-- **Comparativa de umbrales (Tabla 1 vs. Tabla 2):** Con el umbral clásico de **0,50** (Tabla 1), la precisión global es del **`r scales::percent(acc2_50, accuracy = 0.01)`**, pero ningún paciente supera ese corte y no se detecta ningún caso positivo (`0` verdaderos positivos). Al ajustar el umbral a la prevalencia poblacional de **`r round(umbral_prev, 3)`** (Tabla 2), el modelo logra detectar al **`r scales::percent(sens_prev, accuracy = 0.1)`** de los pacientes multifactoriales (sensibilidad) manteniendo un **`r scales::percent(espec_prev, accuracy = 0.1)`** de especificidad, asumiendo una reducción esperada en la precisión global (`r scales::percent(acc2_prev, accuracy = 0.01)`) por el aumento de falsos positivos.
+- **Comparativa de umbrales (Tabla 25 vs. Tabla 26):** Con el umbral clásico de **0,50** (Tabla 1), la precisión global es del **`r scales::percent(acc2_50, accuracy = 0.01)`**, pero ningún paciente supera ese corte y no se detecta ningún caso positivo (`0` verdaderos positivos). Al ajustar el umbral a la prevalencia poblacional de **`r round(umbral_prev, 3)`** (Tabla 2), el modelo logra detectar al **`r scales::percent(sens_prev, accuracy = 0.1)`** de los pacientes multifactoriales (sensibilidad) manteniendo un **`r scales::percent(espec_prev, accuracy = 0.1)`** de especificidad, asumiendo una reducción esperada en la precisión global (`r scales::percent(acc2_prev, accuracy = 0.01)`) por el aumento de falsos positivos.
 
 ## Contraste de Hipótesis: Subclases Multifactoriales
 
@@ -987,7 +998,7 @@ kable(
   tabla_sub_ancha,
   col.names = c("Carga genética (0–4)", "Total subgrupo", "Alzheimer's", "Cancer", "Diabetes"),
   align = "c",
-  caption = "Distribución de subclases multifactoriales según la carga hereditaria acumulada."
+  caption = "Tabla 28: Distribución de subclases multifactoriales según la carga hereditaria acumulada."
 )
 
 # Barras apiladas al 100%: patrón inverso Cancer vs. Alzheimer's
@@ -1073,7 +1084,7 @@ base_3fam <- max(table(fam_real_3)) / length(fam_real_3)
 
 mat_3fam <- table(Observado = fam_real_3, Predicho = pred_3fam)
 knitr::kable(as.data.frame.matrix(mat_3fam),
-             caption = "Matriz de confusión global de 3 familias en prueba (test 20 %).")
+             caption = "Tabla 29: Matriz de confusión global de 3 familias en prueba (test 20 %).")
 
 # 2. Clasificador Global de 9 Subclases (9 GLMs binomiales One-vs-Rest en test 20 %)
 orden_9 <- c(
@@ -1116,13 +1127,13 @@ knitr::kable(
     Precision_GLM = scales::percent(round(c(acc_3fam, acc_3fam_deriv, acc_9sub), 4))
   ),
   col.names = c("Nivel predictivo (test 20 %)", "Precisión Baseline", "Precisión GLM"),
-  caption = "Rendimiento global en validación independiente (80/20)."
+  caption = "Tabla 30: Rendimiento global en validación independiente (80/20)."
 )
 
 # Matriz de confusión 9x9 en tabla
 mat_9 <- table(Observado = te_9$disorder_subclass, Predicho = pred_9sub)
 knitr::kable(as.data.frame.matrix(mat_9),
-             caption = "Matriz de confusión global 9×9 en prueba (test 20 %).")
+             caption = "Tabla 31: Matriz de confusión global 9×9 en prueba (test 20 %).")
 
 # Visualización de predicciones por subclase real (barras al 100 %)
 res_9 <- tibble(
@@ -1168,7 +1179,7 @@ errores <- res_9 %>%
 # Tabla de contingencia Familia real vs. Familia predicha en los errores
 tab_err_fam <- table(Observado = errores$fam_real, Predicho = errores$fam_pred)
 knitr::kable(as.data.frame.matrix(tab_err_fam),
-             caption = "Errores del clasificador de 9 subclases: familia real frente a familia predicha.")
+             caption = "Tabla 32: Errores del clasificador de 9 subclases: familia real frente a familia predicha.")
 
 # Gráfico de barras al 100 % de los errores
 errores %>%
@@ -1218,13 +1229,15 @@ knitr::kable(
     p_value = he4_pval_txt
   ),
   col.names = c("Errores totales", "Intrafamiliares observados", "Esperado bajo independencia", "X-squared", "p-value"),
-  caption = "Resumen del contraste Chi-cuadrado de independencia para H_E4."
+  caption = "Tabla 33: Resumen del contraste Chi-cuadrado de independencia para H_E4."
 )
 ```
 
 Al evaluar los **`r format(n_err, big.mark = ".")` errores** del clasificador de 9 subclases, la proporción de fallos intrafamiliares observada (**`r scales::percent(round(obs_intra, 3))`**) **`r he4_comparacion`** la esperada bajo independencia a partir de las frecuencias marginales predichas por el propio modelo (**`r scales::percent(round(esp_intra_pct, 3))`**; $\chi^2 = `r he4_stat_txt`$, $p = `r he4_pval_txt`$). Como el propio test $\chi^2$ de dos variables incorpora las marginales de predicción en sus frecuencias esperadas, queda patente que la concentración de errores en la familia mitocondrial obedece al sesgo hacia las subclases mayoritarias y no a una verdadera estructura jerárquica aprendida por el modelo.
 
 # Síntesis Final y Balance de Hipótesis
+
+: Tabla 34: Resumen final y resultado de hipótesis
 
 | Hipótesis | Evidencia empírica obtenida (validación 80/20) | Veredicto |
 | :--- | :--- | :--- |
