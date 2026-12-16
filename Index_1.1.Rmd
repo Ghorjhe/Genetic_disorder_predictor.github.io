@@ -1,7 +1,7 @@
 ---
 title: "Predictor de Desórdenes Genéticos"
 subtitle: "Análisis Estadístico, Pruebas de Independencia y Modelización Predictiva en R"
-author: "Alumnos CIPDB"
+author: "Jorge Pérez Soriano, Miguel Prior Membrives y Jose Manuel Marente Mesa"
 date: "`r Sys.Date()`"
 output:
   html_document:
