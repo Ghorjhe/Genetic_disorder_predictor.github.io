@@ -13,13 +13,6 @@ output:
       smooth_scroll: true
     code_folding: hide
     number_sections: true
-header-includes:
-  - |
-    <style>
-    table caption {
-      caption-side: bottom !important;
-    }
-    </style>
     
 ---
 <style>
@@ -558,10 +551,17 @@ knitr::kable(chi_sub_mito, caption = "Pruebas Chi-cuadrado (entrenamiento 80 %) 
 tr_mi_sub %>%
   ggplot(aes(x = disorder_subclass, fill = genes_in_mothers_side)) +
   geom_bar(position = "fill") +
-  labs(title = "Genes en rama materna dentro de los Trastornos Mitocondriales (entrenamiento)",
-       x = "", y = "Porcentaje (%)", fill = "Genes rama materna") +
+  labs(
+    caption = "Figura 5: Genes en rama materna dentro de los Trastornos Mitocondriales (entrenamiento)",
+    x = "",
+    y = "Porcentaje (%)",
+    fill = "Genes rama materna"
+  ) +
   theme_minimal(base_size = 11) +
-  theme(axis.text.x = element_text(angle = 12, hjust = 1))
+  theme(
+    axis.text.x = element_text(angle = 12, hjust = 1),
+    plot.caption = element_text(hjust = 0, size = 13)
+  )
 
 # Contraste de medias de carga genética entre LHON y el resto de mitocondriales (en entrenamiento)
 t_lhon <- t.test(tr_mi_sub$carga_genetica ~ tr_mi_sub$es_lhon)
@@ -694,9 +694,16 @@ knitr::kable(chi_sub_mono, caption = "Pruebas Chi-cuadrado de los 4 indicadores 
 solo_mono %>%
   ggplot(aes(x = disorder_subclass, fill = genes_in_mothers_side)) +
   geom_bar(position = "fill") +
-  labs(title = "Genes en rama materna dentro de los Trastornos Monogénicos",
-       x = "", y = "Porcentaje (%)", fill = "Genes rama materna") +
-  theme_minimal(base_size = 12)
+  labs(
+    caption = "Figura 6: Genes en rama materna dentro de los Trastornos Monogénicos",
+    x = "",
+    y = "Porcentaje (%)",
+    fill = "Genes rama materna"
+  ) +
+  theme_minimal(base_size = 12) +
+  theme(
+    plot.caption = element_text(hjust = 0, size = 13)
+  )
 
 # Partición 80/20 para evaluación independiente
 set.seed(123)
@@ -879,13 +886,16 @@ p_carga_multi <- ggplot(tabla_carga, aes(x = factor(carga_genetica), y = porcent
   geom_point(color = "#d7191c", size = 3) +
   geom_text(aes(label = paste0(porcentaje_multi, "%")), vjust = -0.6, fontface = "bold") +
   labs(
-    title = "Efecto Poligénico en Trastornos Multifactoriales",
+    caption = "Figura 7: Efecto poligénico en trastornos multifactoriales",
     subtitle = "Prevalencia según el número de factores hereditarios positivos (maternos + paternos)",
     x = "Número de antecedentes genéticos positivos (0 a 4)",
     y = "% de pacientes con trastorno Multifactorial"
   ) +
   ylim(0, 26) +
-  theme_minimal(base_size = 11.5)
+  theme_minimal(base_size = 11.5) +
+  theme(
+    plot.caption = element_text(hjust = 0, size = 13)
+  )
 
 print(p_carga_multi)
 
