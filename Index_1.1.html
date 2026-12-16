@@ -2265,10 +2265,14 @@ clases).</li>
 <span id="cb3-3"><a href="#cb3-3" tabindex="-1"></a>  <span class="fu">rename</span>(<span class="at">Familia =</span> Var1, <span class="at">Pacientes =</span> Freq) <span class="sc">%&gt;%</span></span>
 <span id="cb3-4"><a href="#cb3-4" tabindex="-1"></a>  <span class="fu">mutate</span>(<span class="at">Porcentaje =</span> scales<span class="sc">::</span><span class="fu">percent</span>(<span class="fu">round</span>(Pacientes <span class="sc">/</span> <span class="fu">sum</span>(Pacientes), <span class="dv">4</span>)))</span>
 <span id="cb3-5"><a href="#cb3-5" tabindex="-1"></a></span>
-<span id="cb3-6"><a href="#cb3-6" tabindex="-1"></a>knitr<span class="sc">::</span><span class="fu">kable</span>(tabla_cohorte, <span class="at">caption =</span> <span class="st">&quot;Distribución de las 3 familias genéticas en la cohorte consolidada (N = 20.745).&quot;</span>)</span></code></pre></div>
+<span id="cb3-6"><a href="#cb3-6" tabindex="-1"></a>knitr<span class="sc">::</span><span class="fu">kable</span>(</span>
+<span id="cb3-7"><a href="#cb3-7" tabindex="-1"></a>  tabla_cohorte,</span>
+<span id="cb3-8"><a href="#cb3-8" tabindex="-1"></a>  <span class="at">caption =</span> <span class="st">&quot;Figura 1.: Distribución de las 3 familias genéticas en la cohorte consolidada (N = 20.745).&quot;</span>,</span>
+<span id="cb3-9"><a href="#cb3-9" tabindex="-1"></a>  <span class="at">table.attr =</span> <span class="st">&#39;style=&quot;caption-side: bottom;&quot;&#39;</span></span>
+<span id="cb3-10"><a href="#cb3-10" tabindex="-1"></a>)</span></code></pre></div>
 <table>
-<caption>Distribución de las 3 familias genéticas en la cohorte
-consolidada (N = 20.745).</caption>
+<caption>Figura 1.: Distribución de las 3 familias genéticas en la
+cohorte consolidada (N = 20.745).</caption>
 <thead>
 <tr class="header">
 <th align="left">Familia</th>

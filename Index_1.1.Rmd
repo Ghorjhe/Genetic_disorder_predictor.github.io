@@ -271,7 +271,11 @@ tabla_cohorte <- as.data.frame(table(gd_pr$genetic_disorder)) %>%
   rename(Familia = Var1, Pacientes = Freq) %>%
   mutate(Porcentaje = scales::percent(round(Pacientes / sum(Pacientes), 4)))
 
-knitr::kable(tabla_cohorte, caption = "Distribución de las 3 familias genéticas en la cohorte consolidada (N = 20.745).")
+knitr::kable(
+  tabla_cohorte,
+  caption = "Figura 1.: Distribución de las 3 familias genéticas en la cohorte consolidada (N = 20.745).",
+  table.attr = 'style="caption-side: bottom;"'
+)
 
 # 1. Distribución de las 3 familias genéticas
 n_fam <- nrow(gd_pr)
