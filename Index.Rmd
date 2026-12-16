@@ -74,6 +74,7 @@ library(ggplot2)
 library(knitr)
 library(broom)
 library(scales)
+library(pROC)
 ```
 
 ```{r lectura_dataset, include=FALSE}
@@ -914,599 +915,430 @@ Desde la genética molecular humana, las enfermedades mitocondriales presentan u
 </ul>
 </div>
 
-## Enfermedades monogenicas
+Trastornos Monogénicos ($H_{E2}$)
 
-### Planteamiento del problema e hipótesis
+## Test de Independencia: Chi-cuadrado y t-test (Monogénica vs. No Monogénica)
 
-El conjunto de datos contiene información de pacientes con diferentes tipos de trastornos genéticos. Para este análisis se han seleccionado los **18.962 registros** que presentan información válida en la variable `genetic_disorder`.
-
-A partir de esta variable se ha creado una clasificación binaria que diferencia entre **enfermedades monogénicas** (7.291 pacientes; 38,45 %) y **enfermedades no monogénicas** (11.671 pacientes; 61,55 %), incluyendo estas últimas los trastornos de herencia mitocondrial y multifactorial.
-
-El propósito es estudiar si las características genéticas, los antecedentes familiares y determinadas variables clínicas permiten diferenciar ambos grupos.
-
-En un primer análisis se han considerado variables relacionadas con la herencia materna y paterna (`genes_in_mothers_side`, `inherited_from_father`, `maternal_gene` y `paternal_gene`), además del género y los resultados de los análisis sanguíneos (`blood_test_result`).Considerando tambien que las monogenicas pueden tener asociacion con otras variables . También se pretende comprobar si las relaciones observadas tienen suficiente capacidad discriminatoria para construir un modelo predictivo.
-
-A partir de este planteamiento se establecen las siguientes hipótesis:
-
-**Hipótesis nula ($H_0$):** No existe una asociación estadísticamente significativa entre las variables explicativas seleccionadas y la clasificación de los pacientes en enfermedades monogénicas y no monogénicas.
-
-**Hipótesis alternativa ($H_1$):** Existe una asociación estadísticamente significativa entre al menos una de las variables explicativas seleccionadas y la clasificación de los pacientes según el tipo de herencia genética.
-
-### Modelo con variables significativas para enfermedades monogenicas y no monogenicas
-
+<<<<<<< HEAD
 ```{r gráfico TRASTORNOmonogenicos}
 #CLASIFICO LOS DATOS EDE FORMA BINARIA 
 
 table(datos_pulidos$genetic_disorder, useNA = "ifany")
+=======
+```{r mono_independencia}
+vals_mono <- gd_pr %>% pull(mono_etiqueta)
+>>>>>>> e58b401aeeefaaeb5c177226e77d84242ec31328
 
-
-
-datos_binarios <- datos_pulidos %>%
-  filter(!is.na(genetic_disorder)) %>%
-  mutate(
-    monogenica = ifelse(
-      genetic_disorder == "Single-gene inheritance diseases",
-      1, 0
-    ))
-# Tabla de frecuencias
-tabla_monogenica <- datos_binarios %>%
-  count(monogenica) %>%
-  mutate(
-    categoria = ifelse(monogenica == 1, "Monogénicas", "No monogénicas"),
-    porcentaje = round(n / sum(n) * 100, 2)
+res_chi_mono <- bind_rows(lapply(vars_cat, function(v) {
+  vals_x <- gd_pr %>% pull(all_of(v)) %>% droplevels()
+  tst <- suppressWarnings(chisq.test(vals_x, vals_mono))
+  tibble(
+    Variable = v,
+    X_squared = round(unname(tst$statistic), 2),
+    df = as.integer(tst$parameter),
+    p_value = tst$p.value
   )
+})) %>%
+  arrange(p_value)
 
 knitr::kable(
-  tabla_monogenica %>% select(categoria, n, porcentaje),
-  col.names = c("Tipo de trastorno", "Número de pacientes", "Porcentaje (%)"),
-  align = "c",
-  caption = "Distribución de trastornos monogénicos y no monogénicos"
+  res_chi_mono %>% slice_head(n = 8) %>% mutate(p_value = format.pval(p_value, digits = 3, eps = 1e-4)),
+  col.names = c("Variable categórica", "X-squared", "df", "p-value"),
+  caption = "Top 8 pruebas Chi-cuadrado: Monogénica vs. No Monogénica."
 )
 
-# Gráfico de barras
-ggplot(tabla_monogenica, aes(x = categoria, y = n, fill = categoria)) +
-  geom_col(width = 0.6) +
-  geom_text(aes(label = n), vjust = -0.5, fontface = "bold") +
-  labs(
-    title = "Número de pacientes según tipo de trastorno",
-    x = "Tipo de trastorno",
-    y = "Número de pacientes"
-  ) +
-  theme_minimal() +
-  theme(legend.position = "none")
+res_t_mono <- bind_rows(lapply(vars_num, function(v) {
+  x <- gd_pr %>% pull(all_of(v))
+  tt <- t.test(x ~ vals_mono)
+  tibble(
+    Variable = v,
+    Media_No_Mono = round(unname(tt$estimate[1]), 3),
+    Media_Mono = round(unname(tt$estimate[2]), 3),
+    t_value = round(unname(tt$statistic), 3),
+    p_value = format.pval(tt$p.value, digits = 3, eps = 1e-4)
+  )
+}))
 
-
-
-
-
+knitr::kable(res_t_mono, caption = "Pruebas t de Welch para variables numéricas (Monogénica vs. No Monogénica).")
 ```
 
-```{r CREACIONDELMODELO ,}
-#División 80 % entrenamiento y 20 % prueba PARA CREAR EL MODELO
-set.seed(123)
+## Modelos GLM Incrementales Inter-familiares (Monogénica vs. Resto)
 
-datos_binarios <- datos_binarios %>%
-  mutate(indice = row_number())
+```{r mono_glm_familia}
+m1_mono <- glm(mono_etiqueta ~ genes_in_mothers_side, data = tr_gd, family = "binomial")
+m2_mono <- glm(mono_etiqueta ~ genes_in_mothers_side + inherited_from_father, data = tr_gd, family = "binomial")
+m3_mono <- glm(mono_etiqueta ~ genes_in_mothers_side + inherited_from_father + maternal_gene,
+               data = tr_gd, family = "binomial")
+m4_mono <- glm(mono_etiqueta ~ genes_in_mothers_side + inherited_from_father +
+                 maternal_gene + paternal_gene,
+               data = tr_gd, family = "binomial")
 
-train <- datos_binarios %>%
-  group_by(monogenica) %>%
-  slice_sample(prop = 0.8) %>%
-  ungroup()
+e1_mo <- eval_glm_pdf(m1_mono, te_gd, "mono_etiqueta", "Monogénica", "No Monogénica", umbral = 0.5)
+e2_mo <- eval_glm_pdf(m2_mono, te_gd, "mono_etiqueta", "Monogénica", "No Monogénica", umbral = 0.5)
+e3_mo <- eval_glm_pdf(m3_mono, te_gd, "mono_etiqueta", "Monogénica", "No Monogénica", umbral = 0.5)
+e4_mo <- eval_glm_pdf(m4_mono, te_gd, "mono_etiqueta", "Monogénica", "No Monogénica", umbral = 0.5)
+e4_mo_prev <- eval_glm_pdf(m4_mono, te_gd, "mono_etiqueta", "Monogénica", "No Monogénica",
+                           umbral = mean(tr_gd$mono == 1))
 
-test <- anti_join(
-  datos_binarios,
-  train,
-  by = "indice"
+acc_vals_mono <- tibble(
+  Modelo = paste("Modelo", 1:4),
+  Variables = c("genes_in_mothers_side", "+ inherited_from_father", "+ maternal_gene", "+ paternal_gene"),
+  acc_05 = scales::percent(round(c(e1_mo$acc, e2_mo$acc, e3_mo$acc, e4_mo$acc), 3)),
+  AIC = round(c(e1_mo$aic, e2_mo$aic, e3_mo$aic, e4_mo$aic), 1)
 )
-#preparar los datos para la regresión logística
-datos_modelo <- datos_binarios %>%
-  select(
-    -genetic_disorder,
-    -disorder_subclass,
-    -indice
-  )
-train <- train %>%
+knitr::kable(acc_vals_mono, caption = "Modelos GLM incrementales (Monogénica vs. No Monogénica, umbral 0.5 en test).")
+knitr::kable(as.data.frame.matrix(e4_mo_prev$matriz),
+             caption = paste0("Matriz de confusión en test del Modelo 4 ajustando el umbral a la prevalencia (",
+                              round(mean(tr_gd$mono == 1), 3), ")."))
+```
+
+Con el umbral `0.5` del PDF, la probabilidad máxima estimada es `r round(e4_mo$max_p, 3)`, de modo que el clasificador predice siempre `"No Monogénica"` (exactitud igual al *baseline*, sensibilidad = 0 %). Incluso recalibrando el umbral a la prevalencia (`r round(mean(tr_gd$mono == 1), 3)`), la exactitud en prueba apenas alcanza **`r scales::percent(round(e4_mo_prev$acc, 3))`**, demostrando que a nivel de familia las monogénicas no se separan bien del resto.
+
+## Análisis Intrafamiliar Monogénico: *Cystic fibrosis*, *Tay-Sachs* y *Hemochromatosis*
+
+Al filtrar únicamente los pacientes monogénicos con subclase confirmada (`n = 7.258`), las cuatro variables hereditarias muestran diferencias muy fuertes ($\chi^2$ entre 241 y 384, todos $p < 10^{-50}$), mientras que ninguna variable clínica ni sanguínea resulta significativa. Ajustando el GLM binomial incremental del PDF para **Fibrosis Quística (*Cystic fibrosis*)** frente al resto de monogénicas, **aquí sí se obtiene una ganancia clara incluso con el umbral estándar `0.5` del PDF**:
+
+```{r mono_intrafamiliar}
+solo_mono <- gd_pr %>%
+  filter(mono == 1, !is.na(disorder_subclass)) %>%
   mutate(
-    patient_age = replace_na(patient_age, median(patient_age, na.rm = TRUE)),
-    mothers_age = replace_na(mothers_age, median(mothers_age, na.rm = TRUE)),
-    fathers_age = replace_na(fathers_age, median(fathers_age, na.rm = TRUE)),
-    no_of_previous_abortion = replace_na(
-      no_of_previous_abortion,
-      median(no_of_previous_abortion, na.rm = TRUE)
-    ),
-    white_blood_cell_count_thousand_per_microliter =
-      replace_na(
-        white_blood_cell_count_thousand_per_microliter,
-        median(white_blood_cell_count_thousand_per_microliter, na.rm = TRUE)
-      )
-  )
- #Para evitar perder muchos pacientes, vamos a sustituir los valores ausentes de las variables numéricas por su mediana.
-test <- test %>%
-  mutate(
-    patient_age = replace_na(patient_age, median(train$patient_age)),
-    mothers_age = replace_na(mothers_age, median(train$mothers_age)),
-    fathers_age = replace_na(fathers_age, median(train$fathers_age)),
-    no_of_previous_abortion = replace_na(no_of_previous_abortion, median(train$no_of_previous_abortion)),
-    white_blood_cell_count_thousand_per_microliter = replace_na(
-      white_blood_cell_count_thousand_per_microliter,
-      median(train$white_blood_cell_count_thousand_per_microliter)
-    ))
-
-
-
-# hay valores perdiodos
-
-
-train <- train %>%
-  select(-disorder_subclass)
-
-test <- test %>%
-  select(-disorder_subclass)
-
-modelo_logistico <- glm(
-  monogenica ~ patient_age +
-    genes_in_mothers_side +
-    inherited_from_father +
-    maternal_gene +
-    paternal_gene +
-    blood_cell_count_mc_l +
-    mothers_age +
-    fathers_age +
-    status +
-    respiratory_rate_breaths_min +
-    heart_rate_rates_min +
-    follow_up +
-    gender +
-    birth_asphyxia +
-    autopsy_shows_birth_defect_if_applicable +
-    place_of_birth +
-    folic_acid_details_peri_conceptional +
-    h_o_serious_maternal_illness +
-    h_o_radiation_exposure_x_ray +
-    h_o_substance_abuse +
-    assisted_conception_ivf_art +
-    history_of_anomalies_in_previous_pregnancies +
-    no_of_previous_abortion +
-    birth_defects +
-    white_blood_cell_count_thousand_per_microliter +
-    blood_test_result,
-  data = train,
-  family = binomial
-)
- 
-
-```
-
-
-
-```{r grafico del modelo, echo=FALSE }
-# Extraer resultados del modelo
-resultados <- as.data.frame(summary(modelo_logistico)$coefficients)
-
-resultados$Variable <- rownames(resultados)
-
-# Seleccionar las 3 variables más significativas
-grafico_modelo <- resultados %>%
-  filter(!is.na(`Pr(>|z|)`), `Pr(>|z|)` < 0.05) %>%
-  arrange(`Pr(>|z|)`) %>%
-  slice_head(n = 3)
-
-# Representación gráfica
-ggplot(grafico_modelo,
-       aes(x = Estimate,
-           y = reorder(Variable, Estimate))) +
-  geom_col(fill = "steelblue", width = 0.7) +
-  geom_vline(xintercept = 0, linetype = "dashed", color = "red") +
-  labs(
-    title = "Tres variables más significativas del modelo",
-    x = "Coeficiente de regresión",
-    y = "Variable"
-  ) +
-  theme_minimal() +
-  theme(
-    plot.title = element_text(hjust = 0.5, face = "bold")
-  )
-
-# Predecir probabilidades en test
-probabilidades <- predict(
-  modelo_logistico,
-  newdata = test,
-  type = "response"
-)
-
-# Clasificar según un umbral de 0.5
-predicciones <- ifelse(probabilidades >= 0.5, 1, 0)
-
-# Matriz de confusión
-matriz <- table(
-  Real = test$monogenica,
-  Predicho = predicciones
-)
-
-
-
-
-```
-
-```{r graficosfiabilidadmodelo }
-library(ggplot2)
-
-# Convertir matriz en data frame
-datos_matriz <- as.data.frame(matriz)
-
-# Crear gráfico
-ggplot(datos_matriz, aes(x = Predicho, y = Real, fill = Freq)) +
-  geom_tile(color = "white") +
-  geom_text(aes(label = Freq), size = 6) +
-  scale_fill_gradient(low = "lightblue", high = "steelblue") +
-  labs(
-    title = "Matriz de confusión del modelo de regresión logística",
-    x = "Clasificación predicha",
-    y = "Clasificación real",
-    fill = "Frecuencia"
-  ) +
-  theme_minimal() +
-  theme(
-    plot.title = element_text(hjust = 0.5, face = "bold")
-  )
-library(pROC)
-
-# Calcular curva ROC
-curva_roc <- roc(
-  test$monogenica,
-  probabilidades
-)
-
-# Calcular AUC
-auc_modelo <- auc(curva_roc)
-
-auc_modelo
-
-# Representar curva ROC
-plot(
-  curva_roc,
-  main = "Curva ROC del modelo de regresión logística",
-  col = "blue"
-)
-```
-Interpretación de la matriz de confusión
-
-La matriz de confusión muestra que el modelo presenta una capacidad muy limitada para clasificar correctamente las enfermedades monogénicas. De los 1459 casos reales de esta categoría, únicamente identifica 4 correctamente, mientras que clasifica erróneamente los 1455 restantes como enfermedades no monogénicas.
-
-Por otro lado, el modelo identifica correctamente 2327 de los 2335 casos no monogénicos. Esto se refleja en una especificidad elevada (99,66 %), pero una sensibilidad extremadamente baja (0,27 %).
-
-La exactitud global es del 61,44 %, un resultado que debe interpretarse con cautela debido a que el modelo tiende a predecir la categoría no monogénica. Por tanto, aunque reconoce correctamente la mayoría de los casos no monogénicos, no presenta una capacidad predictiva adecuada para distinguir ambas categorías.
-
- Interpretación de la curva ROC
-
-La curva ROC permite evaluar la capacidad del modelo de regresión logística para distinguir entre enfermedades monogénicas y no monogénicas para diferentes umbrales de clasificación.
-
-El área bajo la curva (AUC) obtenida es de **0,5349**, un valor muy próximo a 0,5, que representa una capacidad de clasificación equivalente al azar.
-
-Además, la curva ROC se mantiene próxima a la diagonal de referencia, lo que indica que el modelo presenta una capacidad discriminativa muy limitada.
-
-Por tanto, los resultados muestran que el modelo no consigue diferenciar adecuadamente entre ambas categorías de enfermedades. Esto coincide con lo observado en la matriz de confusión, donde la sensibilidad era extremadamente baja.
-
-En conclusión, el modelo presenta un rendimiento predictivo deficiente y no puede considerarse fiable para clasificar correctamente las enfermedades monogénicas y no monogénicas.
-
-
-Con esto se podria decir que los resultados indican que no podemos aceptar la hipótesis alternativa (H₁), ya que el modelo no ha conseguido diferenciar adecuadamente las enfermedades monogénicas de las no monogénicas.
-
-#### Comparación y selección del modelo definitivo
-
-Durante el desarrollo del análisis se probaron diferentes modelos predictivos, incluyendo modelos de regresión logística y Random Forest, con el objetivo de encontrar el que ofreciera mejores resultados en la clasificación de enfermedades monogénicas y no monogénicas.
-
-Tras comparar los resultados obtenidos, se comprobó que ninguno de los modelos alternativos, incluido Random Forest, consiguió mejorar de forma significativa el rendimiento predictivo. Por este motivo, se decidió seleccionar el modelo de regresión logística como modelo definitivo, al ser la mejor alternativa de las evaluadas.
-
-No obstante, hay que destacar que el modelo seleccionado presenta ciertas limitaciones. Su área bajo la curva ROC (AUC) es de 0,5349, un valor muy próximo a 0,5, lo que indica una capacidad discriminativa reducida. Además, la matriz de confusión muestra una sensibilidad muy baja para identificar las enfermedades monogénicas.
-
-Por tanto, aunque este ha sido el mejor modelo obtenido entre los probados, sus resultados indican que los datos disponibles y las variables utilizadas no permiten conseguir una clasificación suficientemente precisa. Se considera, por ello, el modelo con mejor rendimiento relativo dentro de los evaluados, pero no un modelo predictivo fiable.
-### Modelo con variables significativas para enfermedades monogenicas(disorder_subclass)
-Hipótesis de la subclases
-
-- **H₀ (hipótesis nula):** Las variables disponibles no permiten diferenciar adecuadamente entre fibrosis quística, hemocromatosis y enfermedad de Tay-Sachs.
-
-- **H₁ (hipótesis alternativa):** Aunque la clasificación de las enfermedades monogénicas ha resultado complicada en la tarea anterior, algunas variables genéticas, familiares y clínicas pueden aportar información útil para diferenciar entre las tres enfermedades.
-
-El objetivo es comprobar si, a pesar de las dificultades encontradas en la clasificación binaria, existen características específicas que permitan identificar patrones propios de cada enfermedad y mejorar su clasificación individual.
-#### Selección de variables
-Tras realizar las pruebas Chi-cuadrado, se decidió seleccionar únicamente las variables `inherited_from_father` y `maternal_gene`, ya que ambas presentaron diferencias estadísticamente significativas entre las tres enfermedades (p < 0,05).
-
-Por tanto, los modelos de clasificación de esta tarea se construirán utilizando exclusivamente estas dos variables predictoras, con el objetivo de evaluar su capacidad para diferenciar entre fibrosis quística, hemocromatosis y enfermedad de Tay-Sachs.
-```{r variables a elegir}
-
-datos_mono <- datos_pulidos %>%
-  # Recuperar el trastorno a partir de la subclase cuando falta
-  mutate(
-    genetic_disorder = case_when(
-      !is.na(genetic_disorder) ~ as.character(genetic_disorder),
-      disorder_subclass %in% c("Cystic fibrosis", "Tay-Sachs", "Hemochromatosis") ~
-        "Single-gene inheritance diseases",
-      TRUE ~ NA_character_
-    )
+    disorder_subclass = droplevels(disorder_subclass),
+    es_cf = relevel(as.factor(ifelse(disorder_subclass == "Cystic fibrosis", "Cystic_fibrosis", "Otra_Monogenica")),
+                    ref = "Otra_Monogenica"),
+    es_ts = relevel(as.factor(ifelse(disorder_subclass == "Tay-Sachs", "Tay_Sachs", "Otra_Monogenica")),
+                    ref = "Otra_Monogenica"),
+    es_hm = relevel(as.factor(ifelse(disorder_subclass == "Hemochromatosis", "Hemochromatosis", "Otra_Monogenica")),
+                    ref = "Otra_Monogenica")
   ) %>%
-  # Quedarse solo con monogénicos que tengan subclase
-  filter(genetic_disorder == "Single-gene inheritance diseases",
-         !is.na(disorder_subclass)) %>%
-  # La variable objetivo pasa a ser la subclase; genetic_disorder ya no aporta
-  select(-genetic_disorder) %>%
-  mutate(disorder_subclass = droplevels(factor(disorder_subclass)))
+  droplevels()
 
-datos_mono <- datos_mono %>%
+chi_sub_mono <- bind_rows(lapply(vars_her, function(v) {
+  tst <- suppressWarnings(chisq.test(solo_mono[[v]], solo_mono$disorder_subclass))
+  tibble(Variable = v, X_squared = round(unname(tst$statistic), 2),
+         df = as.integer(tst$parameter), p_value = formatC(tst$p.value, format = "e", digits = 2))
+}))
+knitr::kable(chi_sub_mono, caption = "Chi-cuadrado de los 4 indicadores hereditarios entre las 3 subclases monogénicas.")
+
+solo_mono %>%
+  ggplot(aes(x = disorder_subclass, fill = genes_in_mothers_side)) +
+  geom_bar(position = "fill") +
+  labs(title = "Genes en rama materna dentro de los Trastornos Monogénicos",
+       x = "", y = "porcentaje %", fill = "Genes rama materna") +
+  theme_minimal(base_size = 12)
+
+# División 80/20 con sample()
+set.seed(123)
+idx_mo <- sample(seq_len(nrow(solo_mono)), size = floor(0.8 * nrow(solo_mono)))
+tr_mo_sub <- solo_mono[idx_mo, ]
+te_mo_sub <- solo_mono[-idx_mo, ]
+
+# GLM incremental (Modelo 1 a 4) para Cystic fibrosis vs. Otra Monogénica
+cf1 <- glm(es_cf ~ genes_in_mothers_side, data = tr_mo_sub, family = "binomial")
+cf2 <- glm(es_cf ~ genes_in_mothers_side + inherited_from_father, data = tr_mo_sub, family = "binomial")
+cf3 <- glm(es_cf ~ genes_in_mothers_side + inherited_from_father + maternal_gene, data = tr_mo_sub, family = "binomial")
+cf4 <- glm(es_cf ~ genes_in_mothers_side + inherited_from_father + maternal_gene + paternal_gene,
+           data = tr_mo_sub, family = "binomial")
+
+ec1 <- eval_glm_pdf(cf1, te_mo_sub, "es_cf", "Cystic_fibrosis", "Otra_Monogenica")
+ec2 <- eval_glm_pdf(cf2, te_mo_sub, "es_cf", "Cystic_fibrosis", "Otra_Monogenica")
+ec3 <- eval_glm_pdf(cf3, te_mo_sub, "es_cf", "Cystic_fibrosis", "Otra_Monogenica")
+ec4 <- eval_glm_pdf(cf4, te_mo_sub, "es_cf", "Cystic_fibrosis", "Otra_Monogenica")
+
+tabla_cf <- tibble(
+  Modelo = paste("Modelo", 1:4),
+  Variables = c("genes_in_mothers_side", "+ inherited_from_father", "+ maternal_gene", "+ paternal_gene"),
+  acc = scales::percent(round(c(ec1$acc, ec2$acc, ec3$acc, ec4$acc), 3)),
+  AIC = round(c(ec1$aic, ec2$aic, ec3$aic, ec4$aic), 1)
+)
+knitr::kable(tabla_cf, caption = "Evolución de precisión (test 20 %, umbral 0.5) y AIC para Cystic fibrosis vs. Resto Monogénico.")
+
+or_cf4 <- broom::tidy(cf4) %>%
   mutate(
-    heart_rate_rates_min = datos_pulidos$heart_rate_rates_min[
-      match(rownames(datos_mono), rownames(datos_pulidos))
-    ]
-  )
+    OR = round(exp(estimate), 2),
+    Cambio_pct = round((exp(estimate) - 1) * 100, 1),
+    p.value = formatC(p.value, format = "e", digits = 2)
+  ) %>%
+  select(term, estimate, p.value, OR, Cambio_pct)
 
-vars <- datos_mono %>%
-  select(-disorder_subclass) 
-  
+knitr::kable(or_cf4, digits = 3, caption = "Odds Ratios (%) del Modelo 4 para Cystic fibrosis frente a Tay-Sachs y Hemochromatosis.")
+knitr::kable(as.data.frame.matrix(ec4$matriz), caption = "Matriz de confusión en test del Modelo 4 para Cystic fibrosis (umbral 0.5).")
 
-y <- datos_mono$disorder_subclass
-vars_categoricas <- vars(C("genes_in_mother_s_side",
-                           "inherited_from_father",
-                           "maternal_gene",
-                           "paternal_gene",
-                           "birth_asphyxia",
-                           "folic_acid_details_peri_conceptional",
-                           "h_o_serious_maternal_illness",
-                           "h_o_radiation_exposure_x_ray",
-                           "h_o_substance_abuse",
-                           "assisted_conception_ivf_art",
-                           "history_of_anomalies_in_previous_pregnancies",
-                           "birth_defects",
-                           "blood_test_result"))
+# Resumen de los otros dos GLM binarios intrafamiliares (Tay-Sachs y Hemochromatosis)
+ts4 <- glm(es_ts ~ genes_in_mothers_side + inherited_from_father + maternal_gene + paternal_gene,
+           data = tr_mo_sub, family = "binomial")
+hm4 <- glm(es_hm ~ genes_in_mothers_side + inherited_from_father + maternal_gene + paternal_gene,
+           data = tr_mo_sub, family = "binomial")
 
-#1. Seleccionar variables numéricas
-vars_numericas <- vars(select( "blood_cell_count_mcl",
-                               "white_blood_cell_count_thousand_per_microliter",
-                               "mother_s_age",
-                               "father_s_age",
-                               "no_of_previous_abortion",
-                               "patient_age",
-                               "heart_rate_rates_min",
-                               "respiratory_rate_breaths_min"))
-
-vars_numericas <- datos_mono %>%
-  select(where(is.numeric)) %>%
-  names()
-
-vars_numericas <- vars_numericas[!is.na(vars_numericas)]
-
-
-
-
-# analisis de varribales categoricas con chi2 y kramer
-# 1. Genes por parte materna
-tabla1 <- table(datos_mono$genes_in_mothers_side, y)
-chi1 <- chisq.test(tabla1)
-
-
-# 2. Herencia por parte paterna
-tabla2 <- table(datos_mono$inherited_from_father, y)
-chi2 <- chisq.test(tabla2)
-
-
-# 3. Gen materno
-tabla3 <- table(datos_mono$maternal_gene, y)
-chi3 <- chisq.test(tabla3)
-
-
-# 4. Gen paterno
-tabla4 <- table(datos_mono$paternal_gene, y)
-chi4 <- chisq.test(tabla4)
-
-
-# 5. Asfixia durante el nacimiento
-tabla5 <- table(datos_mono$birth_asphyxia, y)
-chi5 <- chisq.test(tabla5)
-
-
-# 6. Ácido fólico
-tabla6 <- table(datos_mono$folic_acid_details_peri_conceptional, y)
-chi6 <- chisq.test(tabla6)
-
-
-# 7. Enfermedades maternas graves
-tabla7 <- table(datos_mono$h_o_serious_maternal_illness, y)
-chi7 <- chisq.test(tabla7)
-
-
-# 8. Exposición a radiación
-tabla8 <- table(datos_mono$h_o_radiation_exposure_x_ray, y)
-chi8 <- chisq.test(tabla8)
-
-
-# 9. Consumo de sustancias
-tabla9 <- table(datos_mono$h_o_substance_abuse, y)
-chi9 <- chisq.test(tabla9)
-
-
-# 10. Concepción asistida
-tabla10 <- table(datos_mono$assisted_conception_ivf_art, y)
-chi10 <- chisq.test(tabla10)
-
-
-# 11. Anomalías en embarazos anteriores
-tabla11 <- table(datos_mono$history_of_anomalies_in_previous_pregnancies, y)
-chi11 <- chisq.test(tabla11)
-
-
-# 12. Defectos congénitos
-tabla12 <- table(datos_mono$birth_defects, y)
-chi12 <- chisq.test(tabla12)
-
-
-# 13. Resultado del análisis sanguíneo
-tabla13 <- table(datos_mono$blood_test_result, y)
-chi13 <- chisq.test(tabla13)
-
-
-
-# vamos con la numericas
-# 1. Recuento de células sanguíneas
-kw1 <- kruskal.test(datos_mono[[vars_numericas[1]]] ~ y)
-
-
-
-# 1. Recuento de células sanguíneas
-kw1 <- kruskal.test(datos_mono[[vars_numericas[1]]] ~ y)
-
-
-# 2. Recuento de glóbulos blancos
-kw2 <- kruskal.test(datos_mono[[vars_numericas[2]]] ~ y)
-
-
-# 3. Edad de la madre
-kw3 <- kruskal.test(datos_mono[[vars_numericas[3]]] ~ y)
-
-
-# 4. Edad del padre
-kw4 <- kruskal.test(datos_mono[[vars_numericas[4]]] ~ y)
-
-
-# 5. Número de abortos anteriores
-kw5 <- kruskal.test(datos_mono[[vars_numericas[5]]] ~ y)
-
-
-# 6. Edad del paciente
-kw6 <- kruskal.test(datos_mono[[vars_numericas[6]]] ~ y)
-
-# Variables categóricas
-resultados_chi <- list(chi1, chi2, chi3, chi4, chi5, chi6,
-                       chi7, chi8, chi9, chi10, chi11, chi12, chi13)
-
-nombres_chi <- c(
-  "Genes por parte materna",
-  "Herencia por parte paterna",
-  "Gen materno",
-  "Gen paterno",
-  "Asfixia durante el nacimiento",
-  "Ácido fólico",
-  "Enfermedades maternas graves",
-  "Exposición a radiación",
-  "Consumo de sustancias",
-  "Concepción asistida",
-  "Anomalías en embarazos anteriores",
-  "Defectos congénitos",
-  "Resultado del análisis sanguíneo"
-)
-
-# Variables numéricas
-resultados_kw <- list(kw1, kw2, kw3, kw4, kw5, kw6)
-
-nombres_kw <- c(
-  "Recuento de células sanguíneas",
-  "Recuento de glóbulos blancos",
-  "Edad de la madre",
-  "Edad del padre",
-  "Número de abortos anteriores",
-  "Edad del paciente"
-)
-
-# Crear tabla de categóricas
-tabla_chi <- data.frame(
-  Variable = nombres_chi,
-  Tipo = "Categórica",
-  Prueba = "Chi-cuadrado",
-  Estadistico = sapply(resultados_chi, function(x) unname(x$statistic)),
-  p_valor = sapply(resultados_chi, function(x) x$p.value)
-)
-
-# Crear tabla de numéricas
-tabla_kw <- data.frame(
-  Variable = nombres_kw,
-  Tipo = "Numérica",
-  Prueba = "Kruskal-Wallis",
-  Estadistico = sapply(resultados_kw, function(x) unname(x$statistic)),
-  p_valor = sapply(resultados_kw, function(x) x$p.value)
-)
-
-# Unir ambas tablas
-tabla_final <- bind_rows(tabla_chi, tabla_kw) %>%
-  mutate(
-    Significacion = case_when(
-      is.na(p_valor) ~ "No calculable",
-      p_valor < 0.05 ~ "Significativa",
-      TRUE ~ "No significativa"
-    ),
-    p_valor = ifelse(
-      is.na(p_valor), NA,
-      ifelse(p_valor < 0.0001, "<0.0001",
-             format(round(p_valor, 4), nsmall = 4))
-    )
-  )
-
-# Mostrar tabla
-library(kableExtra)
+ev_ts <- eval_glm_pdf(ts4, te_mo_sub, "es_ts", "Tay_Sachs", "Otra_Monogenica")
+ev_hm <- eval_glm_pdf(hm4, te_mo_sub, "es_hm", "Hemochromatosis", "Otra_Monogenica")
+ev_hm_prev <- eval_glm_pdf(hm4, te_mo_sub, "es_hm", "Hemochromatosis", "Otra_Monogenica",
+                           umbral = mean(tr_mo_sub$es_hm == "Hemochromatosis"))
 
 knitr::kable(
-  tabla_final,
-  col.names = c(
-    "Variable", "Tipo", "Prueba",
-    "Estadístico", "Valor p", "Significación"
+  tibble(
+    Subclase = c("Cystic fibrosis (umbral 0.5)", "Tay-Sachs (umbral 0.5)",
+                 "Hemochromatosis (umbral 0.5)", "Hemochromatosis (umbral prevalencia)"),
+    Prevalencia_test = scales::percent(round(c(
+      mean(te_mo_sub$es_cf == "Cystic_fibrosis"),
+      mean(te_mo_sub$es_ts == "Tay_Sachs"),
+      mean(te_mo_sub$es_hm == "Hemochromatosis"),
+      mean(te_mo_sub$es_hm == "Hemochromatosis")
+    ), 3)),
+    acc = scales::percent(round(c(ec4$acc, ev_ts$acc, ev_hm$acc, ev_hm_prev$acc), 3)),
+    AIC = round(c(ec4$aic, ev_ts$aic, ev_hm$aic, ev_hm$aic), 1)
   ),
-  caption = "Resultados de las pruebas estadísticas",
-  align = "l",
-  escape = FALSE
-) %>%
-  kable_styling(full_width = FALSE) %>%
-  row_spec(
-    which(tabla_final$Significacion == "Significativa"),
-    background = "#D9EAD3",
-    color = "#006100",
-    bold = TRUE
-  )
-
-
+  caption = "Resumen de modelos GLM binarios intrafamiliares en Trastornos Monogénicos (test 20 %)."
+)
 ```
 
+<div class="box-bio">
+<strong>Lectura biológica (Monogénicas — $H_{E2}$):</strong> Se confirma parcialmente $H_{E2}$ en la vertiente hereditaria intrafamiliar: con las 4 variables de antecedentes, el GLM binomial de <em>Cystic fibrosis</em> alcanza un <strong>`r scales::percent(round(ec4$acc, 3))`</strong> de precisión en test con el umbral estándar <code>0.5</code> del PDF (superando en ~12 puntos al <em>baseline</em> de 54,8 %) y reduce el AIC en más de 740 puntos respecto a una sola variable. En cambio, ninguna variable clínica ni sanguínea discrimina estas patologías, y la clase minoritaria <em>Hemochromatosis</em> (17,8 %) requiere ajustar el umbral por prevalencia para ser detectada.
+</div>
+
+---
 
 # Trastornos Multifactoriales
 
-Representa el 10,47 % de los diagnósticos válidos (1.985 pacientes de los 18.962 con etiqueta original en `genetic_disorder`), siendo la clase minoritaria frente a los trastornos mitocondriales (51,08 %) y monogénicos (38,45 %).
+```{r multi_prep_completo, include=FALSE, cache=FALSE}
+# ==============================================================================
+# PASO 1: Recuperar "genetic_disorder" a partir de la subclase (disorder_subclass)
+# ------------------------------------------------------------------------------
+# Algunos pacientes tienen disorder_subclass (ej. "Diabetes") pero no tienen
+# genetic_disorder registrado. Como esa relación subclase -> familia genética
+# ya es conocida en el resto de filas, la usamos para "rellenar" esos casos
+# antes de filtrar y quedarnos con el resto de la cohorte.
+# ==============================================================================
+mapa_gd_multi <- datos_pulidos %>%
+  filter(!is.na(genetic_disorder), !is.na(disorder_subclass)) %>%
+  distinct(disorder_subclass, genetic_disorder)
 
-**Subclases:** Agrupa principalmente *Diabetes* (1.586 casos; 79,9 % del grupo), seguida de *Alzheimer's* (130 casos), *Cancer* (87 casos) y 182 registros sin subclase especificada.
+n_rec_multi <- sum(
+  is.na(datos_pulidos$genetic_disorder) &
+    datos_pulidos$disorder_subclass %in% c("Diabetes", "Alzheimer's", "Cancer")
+)
 
-Al observar variables clínicas o analíticas aisladas (`patient_age`, `blood_cell_count_mc_l`, `white_blood_cell_count_thousand_per_microliter`, `heart_rate_rates_min`, `respiratory_rate_breaths_min`), las medias son prácticamente idénticas a las del resto de enfermedades. Sin embargo, el patrón discriminante real reside en la acumulación de antecedentes genéticos positivos en las cuatro variables de herencia (`genes_in_mothers_side`, `inherited_from_father`, `maternal_gene`, `paternal_gene`).
-
-* **Hipótesis Nula ($H_0$):** La prevalencia de trastornos genéticos multifactoriales es independiente de la carga hereditaria acumulada (tener 0, 1, 2, 3 o 4 antecedentes familiares positivos produce la misma proporción de casos multifactoriales).
-* **Hipótesis Alternativa ($H_1$):** La prevalencia de trastornos multifactoriales depende de la carga hereditaria acumulada (aumenta significativamente al sumarse factores genéticos maternos y paternos).
-
-```{r grafico_trastornos_multifactoriales}
-# 1. Filtrar diagnósticos válidos y crear la variable de carga genética (0 a 4)
-df_multi <- datos_pulidos %>%
+# ==============================================================================
+# PASO 2: Construir la cohorte de trabajo "datos_multi"
+# ------------------------------------------------------------------------------
+# - Rellenamos genetic_disorder con el mapa del paso 1 y descartamos lo que
+#   siga sin diagnóstico.
+# - Convertimos a factor los 4 indicadores hereditarios y les aplicamos
+#   droplevels(): esto elimina niveles SIN observaciones (p. ej. "Unknown" con
+#   0 casos en genes_in_mothers_side y paternal_gene). Si no se eliminan,
+#   table() genera una fila en blanco y chisq.test() calcula un p-valor NA
+#   para esa variable -> es justo lo que hacía que estas dos variables
+#   "desaparecieran" del cribado, pese a tener relación real con el trastorno.
+# - Creamos "multi" (1 = Multifactorial) y su etiqueta en texto, y la
+#   "carga_genetica": nº de antecedentes hereditarios positivos (0 a 4),
+#   sumando los 4 indicadores maternos/paternos.
+# ==============================================================================
+datos_multi <- datos_pulidos %>%
+  left_join(
+    mapa_gd_multi %>% rename(gd_rec = genetic_disorder),
+    by = "disorder_subclass"
+  ) %>%
+  mutate(genetic_disorder = coalesce(genetic_disorder, gd_rec)) %>%
   filter(!is.na(genetic_disorder)) %>%
   mutate(
-    es_multifactorial = if_else(
-      genetic_disorder == "Multifactorial genetic inheritance disorders",
-      "Multifactorial", "Otros trastornos"
+    across(
+      c(genes_in_mothers_side, inherited_from_father, maternal_gene, paternal_gene),
+      ~ droplevels(as.factor(.x))
     ),
+    multi = ifelse(genetic_disorder == "Multifactorial genetic inheritance disorders", 1, 0),
+    multi_etiqueta = factor(ifelse(multi == 1, "Multifactorial", "No Multifactorial")),
+    multi_etiqueta = relevel(multi_etiqueta, ref = "No Multifactorial"),
     carga_genetica = (genes_in_mothers_side == "Yes") +
                      (inherited_from_father == "Yes") +
                      (maternal_gene == "Yes") +
                      (paternal_gene == "Yes")
+  ) %>%
+  select(-gd_rec)
+
+# Métricas descriptivas de la cohorte, usadas en el texto dinámico del informe
+n_total_multi_cohorte <- nrow(datos_multi)
+n_multi_total <- sum(datos_multi$multi == 1)
+baseline_multi <- mean(datos_multi$multi == 1)
+
+# ==============================================================================
+# PASO 3: Cribado de variables categóricas (Chi² de independencia + V de Cramér)
+# ------------------------------------------------------------------------------
+# Comparamos cada variable categórica frente a multi_etiqueta. table() ya
+# ignora los NA por defecto, y gracias al droplevels() del paso 2 ya no
+# arrastra niveles fantasma sin observaciones (la causa del bug anterior).
+# ==============================================================================
+vars_cat_multi <- datos_multi %>%
+  select(where(is.factor), -any_of(c("genetic_disorder", "disorder_subclass", "multi_etiqueta"))) %>%
+  names()
+
+res_chi_multi <- lapply(vars_cat_multi, function(v) {
+  tab <- table(datos_multi[[v]], datos_multi$multi_etiqueta)
+  test <- suppressWarnings(chisq.test(tab))
+  tibble(
+    variable = v,
+    chi2 = round(unname(test$statistic), 2),
+    df = as.integer(unname(test$parameter)),
+    p_value = test$p.value,
+    cramer_v = round(calc_cramer_v(tab, test$statistic), 4)
+  )
+}) %>%
+  bind_rows() %>%
+  arrange(p_value)
+
+# ==============================================================================
+# PASO 4: Cribado de variables numéricas (t de Welch + d de Cohen)
+# ==============================================================================
+vars_num_multi <- c(
+  "patient_age", "blood_cell_count_mc_l", "mothers_age",
+  "fathers_age", "no_of_previous_abortion",
+  "white_blood_cell_count_thousand_per_microliter"
+)
+
+res_ttest_multi <- lapply(vars_num_multi, function(v) {
+  tt <- t.test(datos_multi[[v]] ~ datos_multi$multi_etiqueta)
+  tibble(
+    variable = v,
+    media_no_multi = round(unname(tt$estimate[1]), 3),
+    media_multi = round(unname(tt$estimate[2]), 3),
+    t_stat = round(unname(tt$statistic), 3),
+    cohen_d = round(calc_cohen_d(datos_multi[[v]], datos_multi$multi_etiqueta), 4),
+    p_value = tt$p.value
+  )
+}) %>%
+  bind_rows() %>%
+  arrange(p_value)
+```
+
+Tras recuperar los **`r format(n_rec_multi, big.mark = ".")` registros** multifactoriales que carecían de etiqueta en `genetic_disorder` pero disponían de subclase confirmada, la cohorte consolidada alcanza **`r format(n_total_multi_cohorte, big.mark = ".")` pacientes**, de los cuales **`r format(n_multi_total, big.mark = ".")` (`r percent(baseline_multi, accuracy = 0.01)`)** corresponden a trastornos multifactoriales. Constituyen así la familia minoritaria frente a los grupos mitocondrial y monogénico.
+
+## Cribado Exploratorio: Variables Clínicas y Hereditarias {.tabset .tabset-pills}
+
+Para verificar si los biomarcadores clínicos o los antecedentes familiares aislados distinguen a los pacientes multifactoriales del resto de familias genéticas, se aplicaron pruebas de independencia ($\chi^2$ con V de Cramér) y contrastes de medias (*t* de Welch con $d$ de Cohen):
+
+### Variables Categóricas ($\chi^2$ + V de Cramér)
+
+```{r multi_cat_tabla, cache=FALSE}
+# Tabla: top 10 variables categóricas más asociadas a multi_etiqueta
+# (res_chi_multi ya viene calculado y corregido desde el bloque de preparación)
+res_chi_multi %>%
+  slice_head(n = 10) %>%
+  mutate(p_value = format.pval(p_value, digits = 3, eps = 1e-4)) %>%
+  kable(
+    col.names = c("Variable categórica", "Chi²", "gl", "p-valor", "V de Cramér"),
+    align = c("l", "c", "c", "c", "c"),
+    caption = "Top 10 variables categóricas en la prueba de independencia (Multifactorial vs. No Multifactorial)."
   )
 
-# 2. Tabla resumen de prevalencia según carga genética
-tabla_carga <- df_multi %>%
+# Gráfico: perfil (Yes/No/Unknown) de los 4 indicadores hereditarios por grupo
+etiquetas_herencia <- c(
+  genes_in_mothers_side = "Genes en rama materna",
+  maternal_gene         = "Gen materno en paciente",
+  inherited_from_father = "Heredado del padre",
+  paternal_gene         = "Gen paterno en paciente"
+)
+
+p_cat_multi <- datos_multi %>%
+  select(multi_etiqueta, all_of(names(etiquetas_herencia))) %>%
+  mutate(across(all_of(names(etiquetas_herencia)), as.character)) %>%
+  pivot_longer(-multi_etiqueta, names_to = "variable", values_to = "valor") %>%
+  count(multi_etiqueta, variable, valor) %>%
+  group_by(multi_etiqueta, variable) %>%
+  mutate(pct = n / sum(n)) %>%
+  ungroup() %>%
+  mutate(variable_lbl = etiquetas_herencia[variable]) %>%
+  ggplot(aes(x = multi_etiqueta, y = pct, fill = valor)) +
+  geom_col(width = 0.62, alpha = 0.92) +
+  geom_text(
+    aes(label = ifelse(pct >= 0.08, percent(pct, accuracy = 0.1), "")),
+    position = position_stack(vjust = 0.5),
+    color = "white", fontface = "bold", size = 3.2
+  ) +
+  facet_wrap(~ variable_lbl, ncol = 2) +
+  scale_y_continuous(labels = percent) +
+  scale_fill_manual(values = c("Yes" = "#2c7bb6", "No" = "#e74c3c", "Unknown" = "#95a5a6")) +
+  labs(
+    title = "Perfil de los cuatro indicadores hereditarios: Multifactorial vs. Resto",
+    subtitle = "Mayor proporción de antecedentes positivos ('Yes') en el grupo multifactorial",
+    x = NULL,
+    y = "Proporción de pacientes (%)",
+    fill = "Registro"
+  ) +
+  theme_minimal(base_size = 11.5) +
+  theme(strip.text = element_text(face = "bold", size = 10.5), legend.position = "bottom")
+
+print(p_cat_multi)
+```
+
+### Variables Numéricas (*t-test* de Welch + $d$ de Cohen)
+
+```{r multi_num_tabla}
+# Tabla: contraste de medias y tamaño del efecto por variable numérica
+# (res_ttest_multi también viene ya calculado del bloque de preparación)
+res_ttest_multi %>%
+  mutate(p_value = round(p_value, 4)) %>%
+  kable(
+    col.names = c("Variable numérica", "Media No Multifactorial", "Media Multifactorial",
+                  "Estadístico t", "d de Cohen", "p-valor"),
+    align = c("l", "c", "c", "c", "c", "c"),
+    caption = "Contraste de medias (t de Welch) y tamaño del efecto (d de Cohen) para variables numéricas."
+  )
+
+# Gráfico violín + boxplot de los biomarcadores más relevantes, para comprobar
+# visualmente el solapamiento entre grupos
+etiquetas_num <- c(
+  blood_cell_count_mc_l = "Eritrocitos (mcL)",
+  white_blood_cell_count_thousand_per_microliter = "Leucocitos (miles/µL)",
+  patient_age = "Edad del paciente (años)",
+  fathers_age = "Edad paterna (años)"
+)
+
+p_num_multi <- datos_multi %>%
+  select(multi_etiqueta, all_of(names(etiquetas_num))) %>%
+  pivot_longer(-multi_etiqueta, names_to = "variable", values_to = "valor") %>%
+  filter(!is.na(valor)) %>%
+  mutate(variable_lbl = etiquetas_num[variable]) %>%
+  ggplot(aes(x = multi_etiqueta, y = valor, fill = multi_etiqueta)) +
+  geom_violin(alpha = 0.25, color = NA) +
+  geom_boxplot(width = 0.28, alpha = 0.85, outlier.alpha = 0.15, show.legend = FALSE) +
+  facet_wrap(~ variable_lbl, scales = "free_y", ncol = 2) +
+  scale_fill_manual(values = c("No Multifactorial" = "#95a5a6", "Multifactorial" = "#2c7bb6")) +
+  labs(
+    title = "Distribución de biomarcadores hematológicos y demográficos",
+    subtitle = "Solapamiento completo entre grupos (p > 0,05 y |d de Cohen| ≈ 0)",
+    x = NULL,
+    y = "Valor observado"
+  ) +
+  theme_minimal(base_size = 11.5) +
+  theme(legend.position = "none", strip.text = element_text(face = "bold", size = 10.5))
+
+print(p_num_multi)
+```
+
+**Lectura del cribado:** Ninguna de las 6 variables numéricas presenta diferencias significativas ($p > 0,05$ y $\vert{}d \text{ de Cohen}\vert{} \approx 0$), confirmando que la edad y los recuentos hematológicos no separan este grupo. En cambio, entre las categóricas destacan los **indicadores de herencia familiar** (`inherited_from_father`, `maternal_gene`, `genes_in_mothers_side` y `paternal_gene`) con los mayores valores de V de Cramér, mientras que parámetros clínicos como `blood_test_result` muestran un tamaño del efecto despreciable ($V = 0,0235$), lo que justifica evaluar el efecto conjunto de la herencia mediante la **carga hereditaria acumulada (0–4)**.
+
+## Efecto Poligénico Inter-familiar (Carga Genética 0–4)
+
+- **Hipótesis Nula ($H_0$):** La prevalencia de trastornos genéticos multifactoriales es independiente de la carga hereditaria acumulada (tener 0, 1, 2, 3 o 4 antecedentes familiares positivos produce la misma proporción de casos multifactoriales).
+- **Hipótesis Alternativa ($H_1$):** La prevalencia de trastornos multifactoriales depende de la carga hereditaria acumulada (aumenta significativamente al sumarse factores genéticos maternos y paternos).
+
+```{r grafico_trastornos_multifactoriales}
+# Prevalencia de trastornos multifactoriales por nivel de carga genética (0 a 4)
+tabla_carga <- datos_multi %>%
   group_by(carga_genetica) %>%
   summarise(
     total_pacientes = n(),
-    casos_multi = sum(es_multifactorial == "Multifactorial"),
-    porcentaje_multi = round(mean(es_multifactorial == "Multifactorial") * 100, 2)
+    casos_multi = sum(multi == 1),
+    porcentaje_multi = round(mean(multi == 1) * 100, 2)
   )
 
-knitr::kable(
+kable(
   tabla_carga,
   col.names = c("Carga genética (0–4)", "Total pacientes", "Casos Multifactorial", "Prevalencia (%)"),
   align = "c",
   caption = "Prevalencia de trastornos multifactoriales según la carga hereditaria acumulada."
 )
 
-# 3. Gráfico de efecto poligénico
-ggplot(tabla_carga, aes(x = factor(carga_genetica), y = porcentaje_multi, group = 1)) +
+# Gráfico de barras + línea de tendencia, para visualizar el gradiente poligénico
+p_carga_multi <- ggplot(tabla_carga, aes(x = factor(carga_genetica), y = porcentaje_multi, group = 1)) +
   geom_col(fill = "#2c7bb6", alpha = 0.85, width = 0.6) +
   geom_line(color = "#d7191c", linewidth = 1) +
   geom_point(color = "#d7191c", size = 3) +
@@ -1520,29 +1352,110 @@ ggplot(tabla_carga, aes(x = factor(carga_genetica), y = porcentaje_multi, group 
   ylim(0, 26) +
   theme_minimal(base_size = 11.5)
 
-# 4. Contraste de hipótesis Chi-cuadrado: Carga genética vs. Trastorno Multifactorial
-tabla_contingencia <- table(df_multi$carga_genetica, df_multi$es_multifactorial)
-test_chi2 <- chisq.test(tabla_contingencia)
-test_chi2
+print(p_carga_multi)
+
+# Contraste global de independencia (¿la prevalencia cambia según la carga?)
+test_chi2 <- chisq.test(table(datos_multi$carga_genetica, datos_multi$multi_etiqueta))
 ```
 
 **Interpretación:** El análisis descriptivo muestra que la prevalencia de trastornos multifactoriales pasa del `r tabla_carga$porcentaje_multi[1]` % en pacientes sin antecedentes familiares positivos (`carga_genetica = 0`) al `r tabla_carga$porcentaje_multi[5]` % cuando se acumulan los cuatro factores hereditarios (`carga_genetica = 4`), lo que supone multiplicar el riesgo por `r round(tabla_carga$porcentaje_multi[5] / tabla_carga$porcentaje_multi[1], 1)`. Además, dado que el estadístico $\chi^2$ (`r round(test_chi2$statistic, 2)`) tiene un p-valor asociado `r ifelse(test_chi2$p.value < 0.05, "menor a 0.05 (p < 0.001), se rechaza la hipótesis nula de independencia y se confirma estadísticamente un efecto poligénico aditivo en este grupo.", "mayor o igual a 0.05, no se rechaza la hipótesis nula.")`
 
+## Modelización Binaria Inter-familiar (GLM)
+
+Siguiendo la metodología de regresión logística binomial (`family = "binomial"`, con `"No Multifactorial"` como categoría de referencia), se ajustaron dos modelos incrementales para predecir la pertenencia al grupo multifactorial: el **Modelo 1** con el predictor individual más significativo (`inherited_from_father`) y el **Modelo 2** con el índice acumulado `carga_genetica` (0 a 4). Para este último se comparan dos umbrales de clasificación: el corte estándar de **0,5 (50 %)** y el corte ajustado a la **prevalencia real del trastorno (`r percent(baseline_multi, accuracy = 0.01)`)**:
+
+```{r multi_glm_clase}
+# Modelo 0 (nulo, solo intercepto) y Modelo 1 (predictor individual)
+modelo0_multi <- glm(data = datos_multi, multi_etiqueta ~ 1, family = "binomial")
+aic0_multi <- AIC(modelo0_multi)
+
+modelo1_multi <- glm(data = datos_multi, multi_etiqueta ~ inherited_from_father, family = "binomial")
+aic1_multi <- AIC(modelo1_multi)
+
+pred_prob1 <- predict(modelo1_multi, datos_multi, type = "response")
+pred1_50 <- factor(
+  ifelse(pred_prob1 >= 0.5, "Multifactorial", "No Multifactorial"),
+  levels = c("No Multifactorial", "Multifactorial")
+)
+acc1_multi <- mean(datos_multi$multi_etiqueta == pred1_50)
+
+# Modelo 2: carga genética acumulada (0 a 4) como único predictor
+modelo2_multi <- glm(data = datos_multi, multi_etiqueta ~ carga_genetica, family = "binomial")
+aic2_multi <- AIC(modelo2_multi)
+
+# Incremento porcentual de las odds por cada factor genético adicional
+or2_multi <- (exp(coef(modelo2_multi)[2]) - 1) * 100
+
+pred_prob2 <- predict(modelo2_multi, datos_multi, type = "response")
+
+# Clasificación con umbral estándar (0.5)
+pred2_50 <- factor(
+  ifelse(pred_prob2 >= 0.5, "Multifactorial", "No Multifactorial"),
+  levels = c("No Multifactorial", "Multifactorial")
+)
+matriz_50 <- table(verdad = datos_multi$multi_etiqueta, modelo = pred2_50)
+acc2_50 <- mean(datos_multi$multi_etiqueta == pred2_50)
+
+# Clasificación con umbral ajustado a la prevalencia real (datos desbalanceados)
+umbral_prev <- baseline_multi
+pred2_prev <- factor(
+  ifelse(pred_prob2 >= umbral_prev, "Multifactorial", "No Multifactorial"),
+  levels = c("No Multifactorial", "Multifactorial")
+)
+matriz_prev <- table(verdad = datos_multi$multi_etiqueta, modelo = pred2_prev)
+acc2_prev <- mean(datos_multi$multi_etiqueta == pred2_prev)
+
+# Sensibilidad y especificidad con el umbral ajustado
+sens_prev  <- matriz_prev["Multifactorial", "Multifactorial"] / sum(matriz_prev["Multifactorial", ])
+espec_prev <- matriz_prev["No Multifactorial", "No Multifactorial"] / sum(matriz_prev["No Multifactorial", ])
+
+kable(
+  as.data.frame.matrix(matriz_50),
+  caption = "Tabla 1: Matriz de confusión del Modelo 2 con umbral estándar (p >= 0,50)."
+)
+
+kable(
+  as.data.frame.matrix(matriz_prev),
+  caption = paste0("Tabla 2: Matriz de confusión del Modelo 2 con umbral ajustado a la prevalencia (p >= ",
+                   round(umbral_prev, 3), ").")
+)
+
+# Tabla resumen: precisión y AIC de los 4 escenarios (nulo, modelo 1, modelo 2 x 2 umbrales)
+acc_vals_multi <- tibble(
+  Modelo = c(
+    "Modelo 0 (Nulo)",
+    "Modelo 1 (inherited_from_father)",
+    "Modelo 2 (carga_genetica, umbral 0,50)",
+    paste0("Modelo 2 (carga_genetica, umbral ", round(umbral_prev, 3), ")")
+  ),
+  Precision = scales::percent(c(1 - baseline_multi, acc1_multi, acc2_50, acc2_prev), accuracy = 0.01),
+  AIC = round(c(aic0_multi, aic1_multi, aic2_multi, aic2_multi), 1)
+)
+
+kable(
+  acc_vals_multi,
+  align = c("l", "c", "c"),
+  caption = "Comparativa de precisión (Accuracy) y AIC entre modelos GLM y umbrales."
+)
+```
+
+**Interpretación del modelo:**
+
+- **Impacto estadístico (*Odds Ratio* y AIC):** Cada factor hereditario adicional aumenta las *odds* de padecer un trastorno multifactorial en un **`r round(or2_multi, 1)` %** (`p < 0,001`), y el **AIC se reduce en `r round(aic0_multi - aic2_multi, 1)` puntos** respecto al modelo nulo (de `r round(aic0_multi, 1)` a `r round(aic2_multi, 1)`), demostrando que la carga genética mejora significativamente el ajuste.
+- **Comparativa de umbrales (Tabla 1 vs. Tabla 2):** Con el umbral clásico de **0,50** (Tabla 1), la precisión global es del **`r scales::percent(acc2_50, accuracy = 0.01)`**, pero ningún paciente supera ese corte y no se detecta ningún caso positivo (`0` verdaderos positivos). Al ajustar el umbral a la prevalencia poblacional de **`r round(umbral_prev, 3)`** (Tabla 2), el modelo logra detectar al **`r scales::percent(sens_prev, accuracy = 0.1)`** de los pacientes multifactoriales (sensibilidad) manteniendo un **`r scales::percent(espec_prev, accuracy = 0.1)`** de especificidad, asumiendo una reducción esperada en la precisión global (`r scales::percent(acc2_prev, accuracy = 0.01)`) por el aumento de falsos positivos.
+
 ## Contraste de Hipótesis: Subclases Multifactoriales
 
-* **Hipótesis Nula ($H_0$):** La distribución de las subclases específicas dentro de los trastornos multifactoriales (*Diabetes*, *Alzheimer's* y *Cancer*) es **independiente** del grado de carga hereditaria acumulada (0 a 4 factores positivos).
-* **Hipótesis Alternativa ($H_1$):** La distribución de las subclases multifactoriales **depende** significativamente de la carga hereditaria acumulada, mostrando perfiles de agregación familiar diferenciados entre patologías.
+- **Hipótesis Nula ($H_0$):** La distribución de las subclases específicas dentro de los trastornos multifactoriales (*Diabetes*, *Alzheimer's* y *Cancer*) es **independiente** del grado de carga hereditaria acumulada (0 a 4 factores positivos).
+- **Hipótesis Alternativa ($H_1$):** La distribución de las subclases multifactoriales **depende** significativamente de la carga hereditaria acumulada, mostrando perfiles de agregación familiar diferenciados entre patologías.
 
 ```{r grafico_trastornos_multifactoriales_subclases}
-# 1. Filtrar subclases válidas dentro de Trastornos Multifactoriales
-df_sub_multi <- df_multi %>%
-  filter(
-    es_multifactorial == "Multifactorial",
-    !is.na(disorder_subclass)
-  ) %>%
+# Pacientes multifactoriales con subclase confirmada
+df_sub_multi <- datos_multi %>%
+  filter(multi == 1, !is.na(disorder_subclass)) %>%
   droplevels()
 
-# 2. Tabla de porcentajes por carga genética y subclase
+# Tabla larga (para el gráfico) y tabla ancha (para el informe)
 tabla_sub_multi <- df_sub_multi %>%
   count(carga_genetica, disorder_subclass) %>%
   group_by(carga_genetica) %>%
@@ -1561,15 +1474,15 @@ tabla_sub_ancha <- df_sub_multi %>%
   select(carga_genetica, total_nivel, disorder_subclass, etiqueta) %>%
   pivot_wider(names_from = disorder_subclass, values_from = etiqueta)
 
-knitr::kable(
+kable(
   tabla_sub_ancha,
   col.names = c("Carga genética (0–4)", "Total subgrupo", "Alzheimer's", "Cancer", "Diabetes"),
   align = "c",
   caption = "Distribución de subclases multifactoriales según la carga hereditaria acumulada."
 )
 
-# 3. Gráfico de barras apiladas al 100%
-ggplot(tabla_sub_multi, aes(x = factor(carga_genetica), y = porcentaje, fill = disorder_subclass)) +
+# Barras apiladas al 100%: patrón inverso Cancer vs. Alzheimer's
+p_sub_multi <- ggplot(tabla_sub_multi, aes(x = factor(carga_genetica), y = porcentaje, fill = disorder_subclass)) +
   geom_col(width = 0.65, alpha = 0.9) +
   geom_text(
     aes(label = ifelse(porcentaje >= 5, paste0(porcentaje, "%"), "")),
@@ -1587,26 +1500,36 @@ ggplot(tabla_sub_multi, aes(x = factor(carga_genetica), y = porcentaje, fill = d
   theme_minimal(base_size = 11.5) +
   theme(legend.position = "bottom")
 
-# 4. Contraste Chi-cuadrado entre carga genética y subclase
-test_chi2_sub <- chisq.test(table(df_sub_multi$carga_genetica, df_sub_multi$disorder_subclass))
-test_chi2_sub
+print(p_sub_multi)
+
+# Chi-cuadrado con simulación Monte Carlo (evita problemas por celdas con 0 casos,
+# p. ej. Cancer en carga 4 o Alzheimer's en carga 0)
+set.seed(42)
+test_chi2_sub <- chisq.test(
+  table(df_sub_multi$carga_genetica, df_sub_multi$disorder_subclass),
+  simulate.p.value = TRUE,
+  B = 5000
+)
 ```
 
 **Interpretación:** El análisis dentro del grupo multifactorial revela un comportamiento inverso entre *Cancer* y *Alzheimer's* según la acumulación de antecedentes hereditarios: cuando no existe ningún factor genético positivo (`carga_genetica = 0`), *Cancer* representa el `r tabla_sub_multi$porcentaje[tabla_sub_multi$carga_genetica == 0 & tabla_sub_multi$disorder_subclass == "Cancer"]` % de los casos frente a un `r ifelse(any(tabla_sub_multi$carga_genetica == 0 & tabla_sub_multi$disorder_subclass == "Alzheimer's"), tabla_sub_multi$porcentaje[tabla_sub_multi$carga_genetica == 0 & tabla_sub_multi$disorder_subclass == "Alzheimer's"], 0)` % de *Alzheimer's*; por el contrario, con los cuatro factores positivos (`carga_genetica = 4`), *Cancer* desaparece (`0` %) mientras *Alzheimer's* alcanza su máximo peso relativo (`r tabla_sub_multi$porcentaje[tabla_sub_multi$carga_genetica == 4 & tabla_sub_multi$disorder_subclass == "Alzheimer's"]` %), manteniéndose *Diabetes* como subclase mayoritaria en todos los niveles. Dado que el test $\chi^2$ (`r round(test_chi2_sub$statistic, 2)`) arroja un p-valor asociado `r ifelse(test_chi2_sub$p.value < 0.05, "menor a 0.05 (p < 0.001), se rechaza la hipótesis nula de independencia y se demuestra estadísticamente que la carga genética discrimina el perfil de subclase en fase presintomática.", "mayor o igual a 0.05, no se rechaza la hipótesis nula.")`
 
-<div class="box-bio">
-<strong>Explicación Biológica y Clínica de los Trastornos Multifactoriales:</strong>
+<!-- Utilizamos la función ::: {.box-bio} (...) ::: Para resaltar la explicación biológica de nuestros resultados, con un color llamativo -->
 
-Desde el punto de vista de la genética médica, el comportamiento observado responde al <strong>modelo poligénico de umbral</strong>: a diferencia de las enfermedades monogénicas (donde basta la mutación de un único gen), los trastornos multifactoriales surgen cuando la suma de múltiples variantes genéticas de bajo impacto procedentes de ambas ramas parentales supera un umbral crítico de susceptibilidad. Esto explica el incremento de la prevalencia global conforme aumenta la carga hereditaria acumulada (de 0 a 4 factores positivos).
+::: {.box-bio}
+**Explicación Biológica y Clínica de los Trastornos Multifactoriales:**
+
+Desde el punto de vista de la genética médica, el comportamiento observado responde al **modelo poligénico de umbral**: a diferencia de las enfermedades monogénicas (donde basta la mutación de un único gen), los trastornos multifactoriales surgen cuando la suma de múltiples variantes genéticas de bajo impacto procedentes de ambas ramas parentales supera un umbral crítico de susceptibilidad. Esto explica el incremento de la prevalencia global conforme aumenta la carga hereditaria acumulada (de 0 a 4 factores positivos).
 
 Dentro de este espectro, la distribución de las tres subclases depende de cuánto pesa la herencia familiar frente a las mutaciones somáticas o ambientales en cada patología:
 
-<ul>
-  <li><strong>Cáncer (concentrado en carga 0 o 1):</strong> La mayoría de los cánceres no se heredan directamente de los progenitores, sino que surgen por <strong>mutaciones esporádicas (somáticas)</strong> acumuladas a lo largo de la vida. Su caída al 0 % en el nivel 4 de esta muestra responde además al reducido tamaño muestral de la subclase (<code>n = 87</code>) y al patrón sintético con el que se generaron los datos.</li>
-  <li><strong>Alzheimer (concentrado en cargas 2, 3 y 4):</strong> Presenta un <strong>fuerte componente de agregación familiar poligénica</strong>; requiere la concurrencia de varios alelos de susceptibilidad procedentes de madre y padre, motivo por el cual no aparecen casos sin antecedentes y su peso relativo crece conforme se acumulan factores.</li>
-  <li><strong>Diabetes (mayoritaria en todos los niveles):</strong> Constituye la patología compleja más prevalente de las tres y posee una <strong>base poligénica ampliamente extendida</strong>, dominando en todos los estratos de carga (80–94 %).</li>
-</ul>
-</div>
+- **Cáncer (concentrado en carga 0 o 1):** La mayoría de los cánceres no se heredan directamente de los progenitores, sino que surgen por **mutaciones esporádicas (somáticas)** acumuladas a lo largo de la vida. Su caída al 0 % en el nivel 4 de esta muestra responde además al reducido tamaño muestral de la subclase (`n = 87`) y al patrón sintético con el que se generaron los datos.
+- **Alzheimer (concentrado en cargas 2, 3 y 4):** Presenta un **fuerte componente de agregación familiar poligénica**; requiere la concurrencia de varios alelos de susceptibilidad procedentes de madre y padre, motivo por el cual no aparecen casos sin antecedentes y su peso relativo crece conforme se acumulan factores.
+- **Diabetes (mayoritaria en todos los niveles):** Constituye la patología compleja más prevalente de las tres y posee una **base poligénica ampliamente extendida**, dominando en todos los estratos de carga (80–94 %).
+
+**Balance de hipótesis ($H_P$ y $H_{E3}$):** Se confirma parcialmente la hipótesis principal ($H_P$) y se valida $H_{E3}$: cada factor hereditario positivo incrementa las *odds* del trastorno multifactorial en un `r round(or2_multi, 1)` % (reduciendo sustancialmente el AIC del modelo GLM) y diferencia significativamente el perfil de subclases, aunque el desbalanceo muestral impide superar el umbral de decisión de 0,5 en fase presintomática.
+:::
+
 
 ```{r biblio, include=FALSE}
 paq_bib <- c("base", "dplyr", "tidyr", "ggplot2", "knitr", "broom", "scales")
