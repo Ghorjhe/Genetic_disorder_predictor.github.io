@@ -4,6 +4,8 @@ subtitle: "Análisis Estadístico, Pruebas de Independencia y Modelización Pred
 author: "Jorge Pérez Soriano, Miguel Prior Membrives y Jose Manuel Marente Mesa"
 date: "`r Sys.Date()`"
 output:
+  github_document:
+    html_preview: false
   html_document:
     theme: flatly
     highlight: tango
@@ -878,6 +880,8 @@ print(p_carga_multi)
 
 # Contraste global de independencia (¿la prevalencia cambia según la carga?)
 test_chi2 <- chisq.test(table(datos_multi$carga_genetica, datos_multi$multi_etiqueta))
+
+print(test_chi2)
 ```
 
 **Interpretación:** El análisis descriptivo muestra que la prevalencia de trastornos multifactoriales pasa del `r tabla_carga$porcentaje_multi[1]` % en pacientes sin antecedentes familiares positivos (`carga_genetica = 0`) al `r tabla_carga$porcentaje_multi[5]` % cuando se acumulan los cuatro factores hereditarios (`carga_genetica = 4`), lo que supone multiplicar el riesgo por `r round(tabla_carga$porcentaje_multi[5] / tabla_carga$porcentaje_multi[1], 1)`. Además, dado que el estadístico $\chi^2$ (`r round(test_chi2$statistic, 2)`) tiene un p-valor asociado `r ifelse(test_chi2$p.value < 0.05, "menor a 0.05 (p < 0.001), se rechaza la hipótesis nula de independencia y se confirma estadísticamente un efecto poligénico aditivo en este grupo.", "mayor o igual a 0.05, no se rechaza la hipótesis nula.")`
@@ -1031,6 +1035,8 @@ test_chi2_sub <- chisq.test(
   simulate.p.value = TRUE,
   B = 5000
 )
+
+print(test_chi2_sub)
 ```
 
 **Interpretación:** El análisis dentro del grupo multifactorial revela un comportamiento inverso entre *Cancer* y *Alzheimer's* según la acumulación de antecedentes hereditarios: cuando no existe ningún factor genético positivo (`carga_genetica = 0`), *Cancer* representa el `r tabla_sub_multi$porcentaje[tabla_sub_multi$carga_genetica == 0 & tabla_sub_multi$disorder_subclass == "Cancer"]` % de los casos frente a un `r ifelse(any(tabla_sub_multi$carga_genetica == 0 & tabla_sub_multi$disorder_subclass == "Alzheimer's"), tabla_sub_multi$porcentaje[tabla_sub_multi$carga_genetica == 0 & tabla_sub_multi$disorder_subclass == "Alzheimer's"], 0)` % de *Alzheimer's*; por el contrario, con los cuatro factores positivos (`carga_genetica = 4`), *Cancer* desaparece (`0` %) mientras *Alzheimer's* alcanza su máximo peso relativo (`r tabla_sub_multi$porcentaje[tabla_sub_multi$carga_genetica == 4 & tabla_sub_multi$disorder_subclass == "Alzheimer's"]` %), manteniéndose *Diabetes* como subclase mayoritaria en todos los niveles. Dado que el test $\chi^2$ (`r round(test_chi2_sub$statistic, 2)`) arroja un p-valor asociado `r ifelse(test_chi2_sub$p.value < 0.05, "menor a 0.05 (p < 0.001), se rechaza la hipótesis nula de independencia y se demuestra estadísticamente que la carga genética discrimina el perfil de subclase en fase presintomática.", "mayor o igual a 0.05, no se rechaza la hipótesis nula.")`
